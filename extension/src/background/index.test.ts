@@ -206,6 +206,9 @@ describe('context menu popup', () => {
       portalToolsEnabled: false,
       ipGeolocationApiKey: '',
       toolOrder: defaultToolOrder,
+      portalAutofill: {
+        template: false, vmName: true, resources: true, disk: true, deployment: true, cloneFull: true,
+      },
     } })
     expect(query).toHaveBeenCalledWith({ url: ['https://portal.longvan.vn/*'] })
     expect(sendMessage).toHaveBeenCalledWith(31, {
@@ -328,7 +331,9 @@ describe('context menu popup', () => {
       pasted,
     )).toBe(true)
     await vi.waitFor(() => expect(pasted).toHaveBeenCalledWith({ applied: ['CPU', 'RAM', 'Internet', 'Disk'] }))
-    expect(executeScript).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: 10 }, world: 'MAIN', args: [config] }))
+    expect(executeScript).toHaveBeenCalledWith(expect.objectContaining({
+      target: { tabId: 10 }, world: 'MAIN', args: [config, expect.objectContaining({ template: false, cloneFull: true })],
+    }))
 
     const pastedAdvanced = vi.fn()
     expect(portalListener(
@@ -337,7 +342,9 @@ describe('context menu popup', () => {
       pastedAdvanced,
     )).toBe(true)
     await vi.waitFor(() => expect(pastedAdvanced).toHaveBeenCalledWith({ applied: ['CPU', 'RAM', 'Internet', 'Disk'] }))
-    expect(executeScript).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: 11 }, world: 'MAIN', args: [config] }))
+    expect(executeScript).toHaveBeenCalledWith(expect.objectContaining({
+      target: { tabId: 11 }, world: 'MAIN', args: [config, expect.objectContaining({ template: false, cloneFull: true })],
+    }))
   })
 
   it('generates a Portal password from saved options and keeps it in session history', async () => {

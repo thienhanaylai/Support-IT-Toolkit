@@ -393,6 +393,14 @@ function App() {
     applyTheme(theme);
   }
 
+  function updateAutofill(key: keyof Settings["portalAutofill"], checked: boolean) {
+    setSaved(false);
+    setSettings(current => ({
+      ...current,
+      portalAutofill: { ...current.portalAutofill, [key]: checked },
+    }));
+  }
+
   async function persistToolOrder(next: ToolButtonId[]) {
     setToolOrder(next);
     setToolOrderSaved(false);
@@ -656,6 +664,87 @@ function App() {
                   <Moon size={15} /> Tối
                 </button>
               </div>
+            </div>
+            <div className="options-autofill" role="group" aria-labelledby="options-autofill-title">
+              <div className="options-autofill-heading">
+                <strong id="options-autofill-title">Tự động điền khi dán cấu hình VM</strong>
+                <small>
+                  Áp dụng cho nút <strong>Dán cấu hình</strong> trên trang Tạo Computing. Khu vực luôn chỉ được đối chiếu,
+                  không tự đổi.
+                </small>
+              </div>
+              <label className="options-toggle" htmlFor="autofill-template">
+                <span>
+                  <strong>Template / OS</strong>
+                  <small>Mặc định tắt. Khi tắt, extension chỉ kiểm tra và cảnh báo nếu Template khác.</small>
+                </span>
+                <input
+                  id="autofill-template"
+                  type="checkbox"
+                  checked={settings.portalAutofill.template}
+                  onChange={event => updateAutofill("template", event.target.checked)}
+                />
+              </label>
+              <label className="options-toggle" htmlFor="autofill-vm-name">
+                <span>
+                  <strong>Tên VM</strong>
+                  <small>Chỉ áp dụng cho trang Tạo Computing nâng cao.</small>
+                </span>
+                <input
+                  id="autofill-vm-name"
+                  type="checkbox"
+                  checked={settings.portalAutofill.vmName}
+                  onChange={event => updateAutofill("vmName", event.target.checked)}
+                />
+              </label>
+              <label className="options-toggle" htmlFor="autofill-resources">
+                <span>
+                  <strong>CPU / RAM / Internet</strong>
+                  <small>Điền thông số tài nguyên đã sao chép từ trang Dịch vụ.</small>
+                </span>
+                <input
+                  id="autofill-resources"
+                  type="checkbox"
+                  checked={settings.portalAutofill.resources}
+                  onChange={event => updateAutofill("resources", event.target.checked)}
+                />
+              </label>
+              <label className="options-toggle" htmlFor="autofill-disk">
+                <span>
+                  <strong>Disk</strong>
+                  <small>Chọn loại Disk và dung lượng.</small>
+                </span>
+                <input
+                  id="autofill-disk"
+                  type="checkbox"
+                  checked={settings.portalAutofill.disk}
+                  onChange={event => updateAutofill("disk", event.target.checked)}
+                />
+              </label>
+              <label className="options-toggle" htmlFor="autofill-deployment">
+                <span>
+                  <strong>Cấu hình triển khai</strong>
+                  <small>Trang nâng cao: chọn cấu hình, reservation và Disk pool.</small>
+                </span>
+                <input
+                  id="autofill-deployment"
+                  type="checkbox"
+                  checked={settings.portalAutofill.deployment}
+                  onChange={event => updateAutofill("deployment", event.target.checked)}
+                />
+              </label>
+              <label className="options-toggle" htmlFor="autofill-clone-full">
+                <span>
+                  <strong>Hình thức Clone: Full</strong>
+                  <small>Chuyển sang Full ở bước cuối sau khi đã điền tài nguyên.</small>
+                </span>
+                <input
+                  id="autofill-clone-full"
+                  type="checkbox"
+                  checked={settings.portalAutofill.cloneFull}
+                  onChange={event => updateAutofill("cloneFull", event.target.checked)}
+                />
+              </label>
             </div>
           </div>
           <div className="options-save">

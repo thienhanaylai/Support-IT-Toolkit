@@ -1,3 +1,6 @@
+import { normalizePortalAutofillOptions, type PortalAutofillOptions } from './portalAutofill'
+import { getSettings } from './storage'
+
 export type PortalVmConfig = {
   cpu: number
   ramGB: number
@@ -179,7 +182,14 @@ export type PasteResult = { applied: string[]; error?: string; mismatches?: stri
 // Runs in the create tab's MAIN world to use the page's PrimeFaces widgets.
 // Wait for each PrimeFaces AJAX update before finding the next field in the rerendered form.
 // Never clicks Save/Create, and stops on the first missing field or failed update.
-export async function pasteServiceConfigIntoDOM(config: PortalVmConfig): Promise<PasteResult> {
+export async function pasteServiceConfigIntoDOM(
+  config: PortalVmConfig,
+  // Keep the injected function self-contained: Chrome serializes its source and
+  // cannot see module imports, so this literal is the safe fallback.
+  options: PortalAutofillOptions = {
+    template: true, vmName: true, resources: true, disk: true, deployment: true, cloneFull: true,
+  },
+): Promise<PasteResult> {
   const applied: string[] = []
   const mismatches: string[] = []
   const result = (extra: Omit<PasteResult, 'applied' | 'mismatches'> = {}): PasteResult => ({
@@ -202,7 +212,9 @@ export async function pasteServiceConfigIntoDOM(config: PortalVmConfig): Promise
       (card.querySelector('h5')?.textContent ?? '').replace(/\s+/g, ' ').trim()
         .toLocaleLowerCase('vi-VN').includes('tài nguyên cpu, ram, network'))
   }
-  if (!resourceSection()) return error('Không thấy phần Tài nguyên của trang Tạo computing.')
+  if ((options.resources || options.disk) && !resourceSection()) {
+    return error('Không thấy phần Tài nguyên của trang Tạo computing.')
+  }
   const pf = (window as typeof window & { PrimeFaces?: {
     widgets: Record<string, {
       input?: { 0?: Element }
@@ -766,15 +778,22 @@ export async function pasteServiceConfigIntoDOM(config: PortalVmConfig): Promise
     // "Hình thức clone", whenever Template, deployment or resources change, so selecting
     // Full earlier is silently reset back to Linked. The Name is preserved through every
     // rerender and is re-applied after each AJAX update.
-    if (advancedCreate) {
+    if (advancedCreate && options.vmName) {
       fillAdvancedName()
       applied.push('Tên')
     }
     // Apply Template first: changing OS rerenders the form, so resources must be filled afterwards.
+    // It is opt-in because many users keep the current OS and only need the resources.
     if (config.os || config.osId) {
       const template = choiceField('Template')
       if (!template) {
         mismatches.push('Không xác định được Template hiện tại để đối chiếu.')
+      } else if (!options.template) {
+        if (!osMatchesCurrent()) {
+          const current = currentChoice('Template')
+          const actual = current?.name || current?.id || 'Không có'
+          mismatches.push(`Template chỉ kiểm tra: cần "${config.os || config.osId}", hiện tại "${actual}".`)
+        }
       } else if (!osMatchesCurrent()) {
         const desired = osOption(template.select)
         if (!desired) {
@@ -797,125 +816,137 @@ export async function pasteServiceConfigIntoDOM(config: PortalVmConfig): Promise
     }
     // On the advanced page, deployment configuration must be selected before resources.
     // Pick the first row whose service type matches the copied service.
-    if (advancedCreate) {
+    if (advancedCreate && options.deployment) {
       await chooseDeployment()
       applied.push('Cấu hình triển khai')
     }
     // Template and deployment changes can replace the entire resource form.
     // Validate only after Portal has finished applying both choices.
-    const missing = ['CPU', 'RAM', 'Internet', 'Disk'].filter((label) => !numberInput(label))
-    if (missing.length) throw new Error(`Không tìm thấy ô ${missing.join(', ')} trong phần Tài nguyên.`)
-    const disk = container('Disk')
-    if (!disk) throw new Error('Không tìm thấy phần cấu hình Disk.')
-    const diskInputs = [...disk.querySelectorAll<HTMLInputElement>('input:not([type="hidden"])')]
-      .filter((input) => input.id.endsWith('_input') && (input.closest('.ui-inputnumber') || input.inputMode === 'numeric'))
-    if (diskInputs.length !== 1) throw new Error('Không xác định duy nhất ô dung lượng Disk.')
-    if (!advancedCreate) {
-      const initialDiskSelect = diskSelect()
-      if (!initialDiskSelect) throw new Error('Không tìm thấy ô chọn loại Disk.')
-      const initialDiskOption = diskOption(initialDiskSelect)
-      if (!initialDiskOption) {
-        const available = [...initialDiskSelect.options]
-          .map((option) => option.textContent?.trim() || option.value).filter(Boolean).join(', ')
-        throw new Error(`Loại Disk ${config.diskType} không tương thích với trang Tạo computing${available ? ` (đang có: ${available})` : ''}.`)
+    if (options.resources) {
+      const missing = ['CPU', 'RAM', 'Internet'].filter((label) => !numberInput(label))
+      if (missing.length) throw new Error(`Không tìm thấy ô ${missing.join(', ')} trong phần Tài nguyên.`)
+    }
+    if (options.disk) {
+      const disk = container('Disk')
+      if (!disk) throw new Error('Không tìm thấy phần cấu hình Disk.')
+      const diskInputs = [...disk.querySelectorAll<HTMLInputElement>('input:not([type="hidden"])')]
+        .filter((input) => input.id.endsWith('_input') && (input.closest('.ui-inputnumber') || input.inputMode === 'numeric'))
+      if (diskInputs.length !== 1) throw new Error('Không xác định duy nhất ô dung lượng Disk.')
+      if (!advancedCreate) {
+        const initialDiskSelect = diskSelect()
+        if (!initialDiskSelect) throw new Error('Không tìm thấy ô chọn loại Disk.')
+        const initialDiskOption = diskOption(initialDiskSelect)
+        if (!initialDiskOption) {
+          const available = [...initialDiskSelect.options]
+            .map((option) => option.textContent?.trim() || option.value).filter(Boolean).join(', ')
+          throw new Error(`Loại Disk ${config.diskType} không tương thích với trang Tạo computing${available ? ` (đang có: ${available})` : ''}.`)
+        }
       }
     }
 
-    await setNumber('CPU', config.cpu)
-    applied.push('CPU')
-    await setNumber('RAM', config.ramGB)
-    applied.push('RAM')
-    await setNumber('Internet', config.internetMbps)
-    applied.push('Internet')
+    if (options.resources) {
+      await setNumber('CPU', config.cpu)
+      applied.push('CPU')
+      await setNumber('RAM', config.ramGB)
+      applied.push('RAM')
+      await setNumber('Internet', config.internetMbps)
+      applied.push('Internet')
+    }
 
     if (advancedCreate) {
-      const reservation = reservationSelect()
-      if (!reservation) throw new Error('Không tìm thấy ô Cấu hình reservation.')
-      const desiredReservation = groupedServiceOption(reservation)
-      if (!desiredReservation) {
-        throw new Error(`Không tìm thấy Cấu hình reservation cho loại dịch vụ "${config.serviceType || config.serviceTypeId}".`)
-      }
-      try {
-        await selectOption(reservation, desiredReservation, 'Cấu hình reservation')
-      } catch (cause) {
-        // Row-scoped reservation selects can report a PrimeFaces AJAX error even though the
-        // browser already holds the new option. Continue only when the value really changed.
-        if (reservationSelect()?.value !== desiredReservation.value) throw cause
-      }
-      if (reservationSelect()?.value !== desiredReservation.value) {
-        throw new Error('Portal chưa giữ Cấu hình reservation vừa chọn.')
-      }
-      applied.push('Cấu hình reservation')
+      if (options.deployment) {
+        const reservation = reservationSelect()
+        if (!reservation) throw new Error('Không tìm thấy ô Cấu hình reservation.')
+        const desiredReservation = groupedServiceOption(reservation)
+        if (!desiredReservation) {
+          throw new Error(`Không tìm thấy Cấu hình reservation cho loại dịch vụ "${config.serviceType || config.serviceTypeId}".`)
+        }
+        try {
+          await selectOption(reservation, desiredReservation, 'Cấu hình reservation')
+        } catch (cause) {
+          // Row-scoped reservation selects can report a PrimeFaces AJAX error even though the
+          // browser already holds the new option. Continue only when the value really changed.
+          if (reservationSelect()?.value !== desiredReservation.value) throw cause
+        }
+        if (reservationSelect()?.value !== desiredReservation.value) {
+          throw new Error('Portal chưa giữ Cấu hình reservation vừa chọn.')
+        }
+        applied.push('Cấu hình reservation')
 
-      const pool = diskPoolSelect()
-      const desiredPool = pool && [...pool.options].find((option) =>
-        !!option.value.trim() && !/\bchọn\b/i.test(option.textContent ?? ''))
-      if (!pool || !desiredPool) throw new Error('Không tìm thấy lựa chọn Disk pool.')
-      await selectOption(pool, desiredPool, 'Disk pool')
-      if (diskPoolSelect()?.value !== desiredPool.value) throw new Error('Portal chưa giữ Disk pool vừa chọn.')
-      applied.push('Disk Pool')
-
-      await setNumber('Disk', config.diskGB)
-      applied.push('Disk')
-
-      const storageReservation = diskSelect()
-      if (!storageReservation) throw new Error('Không tìm thấy ô Cấu hình storage reservation.')
-      const desiredStorage = diskOption(storageReservation)
-      if (!desiredStorage) {
-        const available = [...storageReservation.querySelectorAll('optgroup')]
-          .map((group) => group.label.trim()).filter(Boolean).join(', ')
-        throw new Error(`Loại Disk ${config.diskType} không tương thích với trang Tạo computing nâng cao${available ? ` (đang có: ${available})` : ''}.`)
+        const pool = diskPoolSelect()
+        const desiredPool = pool && [...pool.options].find((option) =>
+          !!option.value.trim() && !/\bchọn\b/i.test(option.textContent ?? ''))
+        if (!pool || !desiredPool) throw new Error('Không tìm thấy lựa chọn Disk pool.')
+        await selectOption(pool, desiredPool, 'Disk pool')
+        if (diskPoolSelect()?.value !== desiredPool.value) throw new Error('Portal chưa giữ Disk pool vừa chọn.')
+        applied.push('Disk Pool')
       }
-      await selectOption(storageReservation, desiredStorage, 'Cấu hình storage reservation', false)
-      if (diskSelect()?.value !== desiredStorage.value) {
-        throw new Error('Portal chưa giữ Cấu hình storage reservation vừa chọn.')
+
+      if (options.disk) {
+        await setNumber('Disk', config.diskGB)
+        applied.push('Disk')
+
+        const storageReservation = diskSelect()
+        if (!storageReservation) throw new Error('Không tìm thấy ô Cấu hình storage reservation.')
+        const desiredStorage = diskOption(storageReservation)
+        if (!desiredStorage) {
+          const available = [...storageReservation.querySelectorAll('optgroup')]
+            .map((group) => group.label.trim()).filter(Boolean).join(', ')
+          throw new Error(`Loại Disk ${config.diskType} không tương thích với trang Tạo computing nâng cao${available ? ` (đang có: ${available})` : ''}.`)
+        }
+        await selectOption(storageReservation, desiredStorage, 'Cấu hình storage reservation', false)
+        if (diskSelect()?.value !== desiredStorage.value) {
+          throw new Error('Portal chưa giữ Cấu hình storage reservation vừa chọn.')
+        }
+        applied.push('Disk Reservation')
       }
-      applied.push('Disk Reservation')
 
       // Full clone is the final change. Anything selected before Template, deployment,
       // reservation or disk is reverted to Linked when Portal rerenders the deployment panel.
-      if (cloneLabel()) {
+      if (options.cloneFull && cloneLabel()) {
         await chooseFullClone()
         applied.push('Hình thức clone: Full')
       }
       return result()
     }
 
-    const currentSelect = diskSelect()
-    if (!currentSelect) throw new Error('Không còn ô chọn loại Disk.')
-    const desiredOption = diskOption(currentSelect)
-    if (!desiredOption) throw new Error(`Loại Disk ${config.diskType} không còn trong danh sách.`)
-    const desiredDiskType = desiredOption.value
-    if (currentSelect.value !== desiredDiskType) {
-      const widget = widgetFor(currentSelect)
-      if (!widget?.selectValue || !widget.triggerChange) throw new Error('Ô chọn loại Disk chưa sẵn sàng.')
-      await waitForUpdate(currentSelect.id.slice(0, -'_input'.length), () => {
-        widget.selectValue!(desiredDiskType)
-        widget.triggerChange!()
-      })
+    if (options.disk) {
+      const currentSelect = diskSelect()
+      if (!currentSelect) throw new Error('Không còn ô chọn loại Disk.')
+      const desiredOption = diskOption(currentSelect)
+      if (!desiredOption) throw new Error(`Loại Disk ${config.diskType} không còn trong danh sách.`)
+      const desiredDiskType = desiredOption.value
+      if (currentSelect.value !== desiredDiskType) {
+        const widget = widgetFor(currentSelect)
+        if (!widget?.selectValue || !widget.triggerChange) throw new Error('Ô chọn loại Disk chưa sẵn sàng.')
+        await waitForUpdate(currentSelect.id.slice(0, -'_input'.length), () => {
+          widget.selectValue!(desiredDiskType)
+          widget.triggerChange!()
+        })
+      }
+      if (diskSelect()?.value !== desiredDiskType) {
+        throw new Error('Portal chưa giữ loại Disk vừa chọn.')
+      }
+      try {
+        await setNumber('Disk', config.diskGB)
+      } catch (cause) {
+        // Row-scoped disk inputs (for example j_idt131:0:j_idt144) can report an AJAX
+        // error while the field already holds the requested size. Continue only when the
+        // value really matches so the clone step can still run last.
+        const current = numberInput('Disk')
+        const currentWidget = current ? widgetFor(current) : undefined
+        const currentValue = currentWidget?.getValue
+          ? Number(currentWidget.getValue())
+          : current ? Number(current.value) : NaN
+        if (currentValue !== config.diskGB) throw cause
+      }
+      applied.push('Disk')
     }
-    if (diskSelect()?.value !== desiredDiskType) {
-      throw new Error('Portal chưa giữ loại Disk vừa chọn.')
-    }
-    try {
-      await setNumber('Disk', config.diskGB)
-    } catch (cause) {
-      // Row-scoped disk inputs (for example j_idt131:0:j_idt144) can report an AJAX
-      // error while the field already holds the requested size. Continue only when the
-      // value really matches so the clone step can still run last.
-      const current = numberInput('Disk')
-      const currentWidget = current ? widgetFor(current) : undefined
-      const currentValue = currentWidget?.getValue
-        ? Number(currentWidget.getValue())
-        : current ? Number(current.value) : NaN
-      if (currentValue !== config.diskGB) throw cause
-    }
-    applied.push('Disk')
 
     // Full clone is always the final change, also on the standard create page.
     // Portal rerenders the deployment panel after every resource update and resets
     // the clone mode back to LINKED if it was chosen earlier.
-    if (cloneLabel()) {
+    if (options.cloneFull && cloneLabel()) {
       await chooseFullClone()
       applied.push('Hình thức clone: Full')
     }
@@ -929,10 +960,12 @@ export async function pasteServiceConfig(tabId: number, url: string): Promise<Pa
   if (!isPortalCreateUrl(url)) throw new Error('Hãy mở trang Tạo computing trên Portal.')
   const saved = (await chrome.storage.session.get(portalVmConfigKey))[portalVmConfigKey]
   if (!isPortalVmConfig(saved)) throw new Error('Chưa có cấu hình hợp lệ. Hãy sao chép thông số ở trang Dịch vụ trước.')
+  const settings = await getSettings()
+  const options = normalizePortalAutofillOptions(settings.portalAutofill)
   let injection: chrome.scripting.InjectionResult<PasteResult> | undefined
   try {
     [injection] = await chrome.scripting.executeScript({
-      target: { tabId }, world: 'MAIN', func: pasteServiceConfigIntoDOM, args: [saved],
+      target: { tabId }, world: 'MAIN', func: pasteServiceConfigIntoDOM, args: [saved, options],
     })
   } catch (cause) {
     throw portalAccessError(cause)

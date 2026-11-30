@@ -8,6 +8,7 @@ import {
   passwordOptionsKey,
   type PasswordOptions,
 } from './passwordGenerator'
+import { normalizePortalAutofillOptions } from './portalAutofill'
 import {
   normalizePortalMonitorSettings,
   portalMonitorSettingsKey,
@@ -78,6 +79,7 @@ function backupSettings(value: unknown): Settings {
       ? item.ipGeolocationApiKey.trim().slice(0, 256)
       : '',
     toolOrder: normalizeToolOrder(item.toolOrder),
+    portalAutofill: normalizePortalAutofillOptions(item.portalAutofill),
   }
 }
 

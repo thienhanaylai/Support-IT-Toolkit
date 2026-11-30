@@ -416,6 +416,43 @@ describe('Create computing form', () => {
     expect(submitted).not.toHaveBeenCalled()
   })
 
+  it('leaves Template and unchecked sections untouched when autofill is disabled', async () => {
+    createForm()
+    const template = document.getElementById('template_input') as HTMLSelectElement
+    template.innerHTML = [
+      '<option value="other-os" selected>Ubuntu 22.04 (64-bit)</option>',
+      '<option value="118498">Windows Server 2022 Standard (64-bit)</option>',
+    ].join('')
+    addCloneInplace()
+    const order = mockPrimeFaces()
+
+    const result = await pasteServiceConfigIntoDOM(config, {
+      template: false, vmName: false, resources: false, disk: true, deployment: false, cloneFull: false,
+    })
+
+    expect(result).toEqual({
+      applied: ['Disk'],
+      mismatches: ['Template chỉ kiểm tra: cần "Windows Server 2022 Standard (64-bit)", hiện tại "Ubuntu 22.04 (64-bit)".'],
+    })
+    expect(template.value).toBe('other-os')
+    expect(order).toEqual(['disk_type', 'disk'])
+    expect((document.getElementById('cpu_input') as HTMLInputElement).value).toBe('1')
+    expect((document.getElementById('disk_input') as HTMLInputElement).value).toBe('50')
+    expect(document.querySelector('[data-inplace-text]')?.textContent).toBe('LINKED')
+  })
+
+  it('can skip every advanced section while still validating the copied config', async () => {
+    createPlusForm()
+    mockPrimeFaces()
+    const result = await pasteServiceConfigIntoDOM(config, {
+      template: false, vmName: false, resources: false, disk: false, deployment: false, cloneFull: false,
+    })
+    expect(result).toEqual({ applied: [] })
+    expect((document.getElementById('advanced_name') as HTMLInputElement).value).toBe('')
+    expect((document.getElementById('advanced_cpu_input') as HTMLInputElement).value).toBe('1')
+    expect((document.getElementById('advanced_clone_input') as HTMLSelectElement).value).toBe('LINKED')
+  })
+
   it('retries the fresh CPU control when Portal returns its old value after Template AJAX', async () => {
     createForm()
     const template = document.getElementById('template_input') as HTMLSelectElement

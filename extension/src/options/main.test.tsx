@@ -188,6 +188,24 @@ describe('Settings history', () => {
     }))
   })
 
+  it('configures which Portal fields are filled automatically', async () => {
+    const { set } = await openSettings()
+    await selectTab('Tùy chọn')
+    const template = document.querySelector<HTMLInputElement>('#autofill-template')!
+    const resources = document.querySelector<HTMLInputElement>('#autofill-resources')!
+    expect(template.checked).toBe(false)
+    expect(resources.checked).toBe(true)
+    expect(document.querySelector('.options-autofill')?.textContent).toContain('Khu vực luôn chỉ được đối chiếu')
+    template.click()
+    resources.click()
+    document.querySelector<HTMLButtonElement>('.options-save button')!.click()
+    await vi.waitFor(() => expect(set).toHaveBeenCalledWith({
+      settings: expect.objectContaining({
+        portalAutofill: expect.objectContaining({ template: true, resources: false }),
+      }),
+    }))
+  })
+
   it('stores the IPGeolocation.io API key in local settings', async () => {
     const { set } = await openSettings()
     await selectTab('Tùy chọn')

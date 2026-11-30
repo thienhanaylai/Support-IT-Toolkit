@@ -79,7 +79,14 @@ describe('configuration backup', () => {
       format: configBackupFormat,
       schemaVersion: 1,
       extensionVersion: '0.2.2.7',
-      settings: { timeoutMs: 2500, ipGeolocationApiKey: 'secret-key', theme: 'dark' },
+      settings: {
+        timeoutMs: 2500,
+        ipGeolocationApiKey: 'secret-key',
+        theme: 'dark',
+        portalAutofill: {
+          template: false, vmName: true, resources: true, disk: true, deployment: true, cloneFull: true,
+        },
+      },
     })
     expect(backup.messageTemplates).toEqual([{ id: 't1', name: 'Bàn giao', content: 'Nội dung bàn giao' }])
     expect(backup.tagElements[0].members[0].elementId).toBe('@an:example.com')

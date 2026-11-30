@@ -2771,6 +2771,30 @@ h1 span {
   background: #1976d2;
   color: #fff;
 }
+.options-autofill {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 10px;
+  padding: 15px;
+  border: 1px solid #dce7ed;
+  border-radius: 9px;
+  background: #f8fbfe;
+}
+.options-autofill-heading strong {
+  display: block;
+  color: #26404e;
+  font-size: 12px;
+}
+.options-autofill-heading small {
+  display: block;
+  margin-top: 5px;
+  color: #71858d;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.options-autofill .options-toggle {
+  background: #fff;
+}
 .options-field label,
 .options-agent > label {
   display: block;
@@ -5722,10 +5746,20 @@ h1 span,
 }
 :root[data-theme="dark"] .options-toggle,
 :root[data-theme="dark"] .options-auth-export,
+:root[data-theme="dark"] .options-autofill,
 :root[data-theme="dark"] .tag-import,
 :root[data-theme="dark"] .tag-tab-group-copy {
   border-color: #38556b;
   background: #14232d;
+}
+:root[data-theme="dark"] .options-autofill-heading strong {
+  color: #e7f0f6;
+}
+:root[data-theme="dark"] .options-autofill-heading small {
+  color: #9eb2bf;
+}
+:root[data-theme="dark"] .options-autofill .options-toggle {
+  background: #172a37;
 }
 :root[data-theme="dark"] .tool:hover,
 :root[data-theme="dark"] .tool.selected,

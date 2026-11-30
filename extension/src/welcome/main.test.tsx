@@ -49,5 +49,8 @@ it('offers one-time Portal access without Agent installation instructions', asyn
   expect(set).toHaveBeenCalledWith({ settings: {
     timeoutMs: 3000, saveHistory: true, theme: 'dark', portalToolsEnabled: true,
     ipGeolocationApiKey: '', toolOrder: defaultToolOrder,
+    portalAutofill: {
+      template: false, vmName: true, resources: true, disk: true, deployment: true, cloneFull: true,
+    },
   } })
 })
