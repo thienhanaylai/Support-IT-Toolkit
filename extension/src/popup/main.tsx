@@ -106,6 +106,7 @@ function App() {
   const [input, setInput] = useState("");
   const [whoisInput, setWhoisInput] = useState("");
   const [pendingWhois, setPendingWhois] = useState<string | null>(null);
+  const [pendingCheckHost, setPendingCheckHost] = useState<string | null>(null);
   const [httpCount, setHttpCount] = useState(4);
   const [httpMethod, setHttpMethod] = useState<HTTPMethod>("HEAD");
   const [dohRecordType, setDohRecordType] = useState<DoHRecordType>("AUTO");
@@ -237,8 +238,10 @@ function App() {
           setTool("whois");
           setPendingWhois(stored.selectedTarget);
         } else {
+          setCheckHostMode("ping");
           setInput(stored.selectedTarget);
           setTool("check_host");
+          setPendingCheckHost(stored.selectedTarget);
         }
         void chrome.storage.session.remove(["selectedTarget", "selectedTool"]);
       } else if (!draft) {
@@ -331,6 +334,15 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, pendingWhois]);
 
+  useEffect(() => {
+    if (!ready || !pendingCheckHost) return;
+    const target = pendingCheckHost;
+    setPendingCheckHost(null);
+    void run("check_host", target);
+    // Chỉ chạy một lần khi popup được mở từ menu chuột phải.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, pendingCheckHost]);
+
   function scrollToResult() {
     requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
@@ -349,6 +361,7 @@ function App() {
     }
     const sourceInput = overrideInput ?? (selectedTool === "whois" ? whoisInput : input);
     if (selectedTool === "whois" && overrideInput !== undefined) setWhoisInput(overrideInput);
+    if (selectedTool === "check_host" && overrideInput !== undefined) setInput(overrideInput);
     let requestInput = sourceInput;
     try {
       if (selectedTool === "http_ping") parseHTTPURL(sourceInput);
@@ -685,8 +698,7 @@ function App() {
       </nav>
       {activeTab === "tools" ? (
         <div className="main-content check-host-tab">
-          <section className="check-host-workspace" aria-labelledby="check-host-heading">
-            <h1 id="check-host-heading">Check-Host</h1>
+          <section className="check-host-workspace" aria-label="Check-Host">
             <div className="check-host-mode-tabs" role="tablist" aria-label="Kiểu kiểm tra">
               {toolOrder.map(id => {
                 if (id === "whois") {

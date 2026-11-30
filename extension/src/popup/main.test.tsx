@@ -201,7 +201,9 @@ it('hides the legacy browser tools and makes Check-Host the primary tool', async
   await import('./main')
   await showTools()
   const section = document.querySelector('.check-host-workspace')!
-  expect(section.textContent).toContain('Check-Host')
+  expect(section.getAttribute('aria-label')).toBe('Check-Host')
+  expect(document.querySelector('#check-host-heading')).toBeNull()
+  expect(section.querySelector('h1')).toBeNull()
   expect(section.textContent).not.toContain('DNS over HTTPS')
   expect(section.textContent).not.toContain('HTTP Ping')
   expect(section.textContent).not.toContain('Thông tin VM')
@@ -554,11 +556,12 @@ it('switches between the Tools and Authenticator feature tabs', async () => {
   await vi.waitFor(() => expect(interval.value).toBe('10'))
 })
 
-it('opens the Tools tab with text passed from the context menu', async () => {
+it('opens Ping and runs it automatically for text passed from the context menu', async () => {
   document.body.innerHTML = '<div id="root"></div>'
   const remove = vi.fn(async () => {})
+  const sendMessage = vi.fn(async () => ({}))
   vi.stubGlobal('chrome', {
-    runtime: { sendMessage: vi.fn(async () => ({})) },
+    runtime: { sendMessage },
     tabs: { query: vi.fn(async () => []) },
     storage: {
       session: {
@@ -582,6 +585,15 @@ it('opens the Tools tab with text passed from the context menu', async () => {
   expect(toolsTab.getAttribute('aria-selected')).toBe('true')
   expect(document.querySelector('.main-content')).not.toBeNull()
   expect(document.querySelector<HTMLInputElement>('.check-host-workspace #target')?.value).toBe('45.119.83.114')
+  expect(document.querySelector('[role="tab"][aria-selected="true"] strong')?.textContent).toBe('Ping')
+  await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'toolkit:start-job',
+    request: expect.objectContaining({
+      tool: 'check_host',
+      input: '45.119.83.114',
+      checkHostMode: 'ping',
+    }),
+  })))
   expect(remove).toHaveBeenCalledWith(['selectedTarget', 'selectedTool'])
 })
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Clock3,
@@ -17,6 +17,7 @@ import {
   Sun,
   Tags,
   Trash2,
+  Upload,
   UserPlus,
   X,
 } from "lucide-react";
@@ -24,7 +25,20 @@ import { Header } from "../components/Header";
 import { HistoryItem } from "../components/HistoryItem";
 import { PermissionsCard } from "../components/PermissionsCard";
 import { Result } from "../components/Result";
-import { downloadAuthenticatorExport, loadAuthenticatorEntries } from "../services/authenticator";
+import {
+  downloadAuthenticatorExport,
+  loadAuthenticatorEntries,
+  mergeAuthenticatorEntries,
+  parseAuthenticatorText,
+  saveAuthenticatorEntries,
+} from "../services/authenticator";
+import {
+  applyConfigBackup,
+  buildConfigBackup,
+  describeConfigBackup,
+  downloadConfigBackup,
+  parseConfigBackup,
+} from "../services/configBackup";
 import { hasPortalAccess, removePortalAccess, requestPortalAccess } from "../services/portalAccess";
 import { hasWebAccess } from "../services/permissions";
 import { defaultToolOrder, toolButtonLabels, type ToolButtonId } from "../services/toolOrder";
@@ -61,6 +75,7 @@ import "../style.css";
 
 type OptionsTab =
   | "preferences"
+  | "config-backup"
   | "tool-order"
   | "tag-elements"
   | "message-templates"
@@ -70,6 +85,7 @@ type OptionsTab =
 
 const optionsTabs: Array<{ id: OptionsTab; label: string }> = [
   { id: "preferences", label: "Tùy chọn" },
+  { id: "config-backup", label: "Sao lưu cấu hình" },
   { id: "tool-order", label: "Nút công cụ" },
   { id: "tag-elements", label: "Tag Element" },
   { id: "message-templates", label: "Template tin nhắn" },
@@ -105,6 +121,15 @@ function App() {
   const [authExporting, setAuthExporting] = useState(false);
   const [authExportStatus, setAuthExportStatus] = useState("");
   const [authExportError, setAuthExportError] = useState("");
+  const [authImporting, setAuthImporting] = useState(false);
+  const [authImportStatus, setAuthImportStatus] = useState("");
+  const [authImportError, setAuthImportError] = useState("");
+  const authFileRef = useRef<HTMLInputElement | null>(null);
+  const [configExporting, setConfigExporting] = useState(false);
+  const [configImporting, setConfigImporting] = useState(false);
+  const [configStatus, setConfigStatus] = useState("");
+  const [configError, setConfigError] = useState("");
+  const configFileRef = useRef<HTMLInputElement | null>(null);
   const [tagGroups, setTagGroups] = useState<TagElementGroup[]>([]);
   const [tagImport, setTagImport] = useState("");
   const [tagSaved, setTagSaved] = useState(false);
@@ -271,6 +296,89 @@ function App() {
       setAuthExportError(cause instanceof Error ? cause.message : "Không thể xuất Authenticator.");
     } finally {
       setAuthExporting(false);
+    }
+  }
+
+  async function importAuthenticators(file: File) {
+    if (authImporting) return;
+    setAuthImporting(true);
+    setAuthImportStatus("");
+    setAuthImportError("");
+    try {
+      const isText = file.type === "text/plain" || /\.txt$/i.test(file.name);
+      if (!isText) throw new Error("Hãy chọn file TXT chứa liên kết otpauth://totp/.");
+      if (file.size > 1024 * 1024) throw new Error("File TXT không được lớn hơn 1 MB.");
+      const imported = parseAuthenticatorText(await file.text());
+      const existing = await loadAuthenticatorEntries();
+      const merged = mergeAuthenticatorEntries(existing, imported);
+      if (!merged.added.length) throw new Error("Các tài khoản trong file đã tồn tại.");
+      const confirmed = window.confirm(
+        `Import ${merged.added.length} tài khoản Authenticator?` +
+          (merged.skipped ? `\nBỏ qua ${merged.skipped} tài khoản đã có.` : "") +
+          `\n\nKho hiện có ${existing.length} tài khoản. Sau khi import: ${merged.entries.length}/100.`,
+      );
+      if (!confirmed) return;
+      await saveAuthenticatorEntries(merged.entries);
+      setAuthImportStatus(
+        `Đã import ${merged.added.length} tài khoản Authenticator` +
+          (merged.skipped ? `, bỏ qua ${merged.skipped} tài khoản đã có` : "") +
+          ".",
+      );
+    } catch (cause) {
+      setAuthImportError(cause instanceof Error ? cause.message : "Không thể import Authenticator.");
+    } finally {
+      setAuthImporting(false);
+    }
+  }
+
+  async function exportConfig() {
+    if (configExporting) return;
+    setConfigExporting(true);
+    setConfigStatus("");
+    setConfigError("");
+    try {
+      const backup = await buildConfigBackup();
+      const confirmed = window.confirm(
+        `Xuất toàn bộ cấu hình IT Support Toolkit?\n\n${describeConfigBackup(backup)}\n\n` +
+          "File JSON chứa API key và nội dung template dạng đọc được. Không gửi file qua kênh công khai. " +
+          "Lịch sử kiểm tra và secret Authenticator không nằm trong file.",
+      );
+      if (!confirmed) return;
+      downloadConfigBackup(backup);
+      setConfigStatus("Đã xuất cấu hình. Hãy lưu file ở nơi an toàn.");
+    } catch (cause) {
+      setConfigError(cause instanceof Error ? cause.message : "Không thể xuất cấu hình.");
+    } finally {
+      setConfigExporting(false);
+    }
+  }
+
+  async function importConfig(file: File) {
+    if (configImporting) return;
+    setConfigImporting(true);
+    setConfigStatus("");
+    setConfigError("");
+    try {
+      const backup = parseConfigBackup(await file.text());
+      const confirmed = window.confirm(
+        `Import cấu hình từ "${file.name}"?\n\n${describeConfigBackup(backup)}\n\n` +
+          "Các mục trên sẽ được thay thế bằng dữ liệu trong file. Lịch sử kiểm tra và Authenticator được giữ nguyên.",
+      );
+      if (!confirmed) return;
+      await applyConfigBackup(backup);
+      const nextSettings = await getSettings();
+      setSettings(nextSettings);
+      setToolOrder(nextSettings.toolOrder);
+      applyTheme(nextSettings.theme);
+      const groups = await loadTagElementGroups();
+      setTagGroups(groups);
+      setTagImport(serializeTagElementGroups(groups));
+      setMessageTemplates(await loadMessageTemplates());
+      setConfigStatus("Đã import cấu hình. Các thay đổi đã được áp dụng ngay.");
+    } catch (cause) {
+      setConfigError(cause instanceof Error ? cause.message : "Không thể import cấu hình.");
+    } finally {
+      setConfigImporting(false);
     }
   }
 
@@ -566,6 +674,78 @@ function App() {
             )}
           </div>
         </form>
+
+        <section
+          id="config-backup"
+          hidden={activeOptionsTab !== "config-backup"}
+          className="options-section"
+          aria-labelledby="config-backup-title"
+        >
+          <div className="options-section-heading">
+            <span className="options-section-icon">
+              <ShieldCheck size={19} />
+            </span>
+            <div>
+              <h2 id="config-backup-title">Sao lưu và khôi phục cấu hình</h2>
+              <p>Xuất toàn bộ thiết lập sang JSON để chuyển máy hoặc import lại khi cần.</p>
+            </div>
+          </div>
+          <div className="options-auth-export">
+            <div>
+              <strong>Export toàn bộ cấu hình</strong>
+              <p>
+                Gồm cài đặt chung, API key IPGeolocation, thứ tự nút công cụ, template tin nhắn, Tag Element,
+                cấu hình VM Portal, Theo dõi Portal và tùy chọn tạo mật khẩu.
+              </p>
+            </div>
+            <button type="button" disabled={configExporting} onClick={() => void exportConfig()}>
+              <Download size={16} /> {configExporting ? "Đang xuất..." : "Export cấu hình"}
+            </button>
+          </div>
+          <div className="options-auth-export">
+            <div>
+              <strong>Import cấu hình</strong>
+              <p>
+                Chọn file JSON đã xuất từ extension. Dữ liệu trong file sẽ thay thế các mục tương ứng;
+                lịch sử kiểm tra và Authenticator được giữ nguyên.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={configImporting}
+              onClick={() => configFileRef.current?.click()}
+            >
+              <Upload size={16} /> {configImporting ? "Đang nhập..." : "Import cấu hình"}
+            </button>
+          </div>
+          <input
+            ref={configFileRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            aria-label="Chọn file cấu hình để import"
+            onChange={event => {
+              const input = event.currentTarget;
+              const file = input.files?.[0];
+              input.value = "";
+              if (file) void importConfig(file);
+            }}
+          />
+          <p className="options-sensitive-note">
+            <ShieldCheck size={15} /> File xuất chứa API key và nội dung template dạng đọc được. Hãy lưu ở nơi an toàn,
+            không gửi qua kênh công khai. File không chứa lịch sử kiểm tra, mật khẩu gần đây hoặc secret Authenticator.
+          </p>
+          {configStatus && (
+            <p className="success" role="status">
+              {configStatus}
+            </p>
+          )}
+          {configError && (
+            <p className="options-error" role="alert">
+              {configError}
+            </p>
+          )}
+        </section>
 
         <section
           id="tool-order"
@@ -954,17 +1134,46 @@ function App() {
             <div>
               <strong>Xuất file TXT</strong>
               <p>
-                File giữ nguyên thứ tự và toàn bộ thiết lập TOTP. Có thể import lại bằng nút <strong>Import</strong> trong tab
-                Auth.
+                File giữ nguyên thứ tự và toàn bộ thiết lập TOTP. Có thể import lại bằng nút <strong>Import Auth</strong> bên
+                dưới hoặc nút <strong>Import</strong> trong tab Auth.
               </p>
             </div>
             <button type="button" disabled={authExporting} onClick={() => void exportAuthenticators()}>
               <Download size={16} /> {authExporting ? "Đang xuất..." : "Export Auth"}
             </button>
           </div>
+          <div className="options-auth-export">
+            <div>
+              <strong>Nhập file TXT</strong>
+              <p>
+                Chọn file TXT xuất từ extension hoặc file chứa liên kết <strong>otpauth://totp/</strong>. Tài khoản đã có sẽ
+                được bỏ qua, không ghi đè dữ liệu hiện tại.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={authImporting}
+              onClick={() => authFileRef.current?.click()}
+            >
+              <Upload size={16} /> {authImporting ? "Đang nhập..." : "Import Auth"}
+            </button>
+          </div>
+          <input
+            ref={authFileRef}
+            type="file"
+            accept=".txt,text/plain"
+            hidden
+            aria-label="Chọn file Authenticator để import"
+            onChange={event => {
+              const input = event.currentTarget;
+              const file = input.files?.[0];
+              input.value = "";
+              if (file) void importAuthenticators(file);
+            }}
+          />
           <p className="options-sensitive-note">
             <ShieldCheck size={15} /> File xuất chứa secret TOTP dạng đọc được. Không gửi file qua kênh công khai và không để file
-            trên máy dùng chung.
+            trên máy dùng chung. Kho Authenticator được mã hóa AES-GCM trước khi lưu cục bộ.
           </p>
           {authExportStatus && (
             <p className="success" role="status">
@@ -974,6 +1183,16 @@ function App() {
           {authExportError && (
             <p className="options-error" role="alert">
               {authExportError}
+            </p>
+          )}
+          {authImportStatus && (
+            <p className="success" role="status">
+              {authImportStatus}
+            </p>
+          )}
+          {authImportError && (
+            <p className="options-error" role="alert">
+              {authImportError}
             </p>
           )}
         </section>

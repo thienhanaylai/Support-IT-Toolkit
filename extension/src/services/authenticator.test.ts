@@ -3,7 +3,7 @@ import { webcrypto } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   authenticatorEncryptionKey, authenticatorRemainingSeconds, authenticatorVaultKey,
-  generateAuthenticatorCode, loadAuthenticatorEntries, parseAuthenticatorURI,
+  generateAuthenticatorCode, loadAuthenticatorEntries, mergeAuthenticatorEntries, parseAuthenticatorURI,
   parseAuthenticatorText, renderAuthenticatorExport, saveAuthenticatorEntries,
 } from './authenticator'
 
@@ -53,6 +53,18 @@ describe('Authenticator vault', () => {
     expect(() => parseAuthenticatorText('no authenticator links')).toThrow('Không tìm thấy')
     expect(() => parseAuthenticatorText('otpauth://hotp/Test?secret=JBSWY3DPEHPK3PXP&counter=1'))
       .toThrow('Chỉ hỗ trợ mã TOTP')
+  })
+
+  it('merges imported accounts without duplicating existing entries', () => {
+    const first = parseAuthenticatorURI(uri)
+    const second = parseAuthenticatorURI('otpauth://totp/Example:bob?secret=JBSWY3DPEHPK3PXP&issuer=Example')
+    const merged = mergeAuthenticatorEntries([first], [first, second])
+    expect(merged.entries).toHaveLength(2)
+    expect(merged.added.map(entry => entry.label)).toEqual(['bob'])
+    expect(merged.skipped).toBe(1)
+    expect(mergeAuthenticatorEntries([first], [first]).added).toEqual([])
+    const full = Array.from({ length: 100 }, () => first)
+    expect(() => mergeAuthenticatorEntries(full, [second])).toThrow('tối đa 100')
   })
 
   it('exports a re-importable TXT while preserving order and TOTP settings', () => {

@@ -1,28 +1,26 @@
-# IT Support Toolkit v0.2.2.7 — Check-Host, Record, IP Info và Whois
+# IT Support Toolkit v0.3.0 — Sao lưu cấu hình và Ping nhanh
 
 **Tải về:** dùng `ITSupportToolkit-Windows.exe` để cài hoặc cập nhật bằng một file, hoặc giải nén `ITSupportToolkit-Windows.zip` rồi chạy `Install.cmd`.
 
 Gói `ITSupportToolkit-Edge-Store.zip` dùng để cập nhật Microsoft Edge Add-ons và được đính kèm trong GitHub Release này.
 
-## Thay đổi từ v0.2.2.6
+## Thay đổi từ v0.2.2.7
 
-- Hoàn thiện tab Công cụ với Ping, HTTP, TCP, UDP qua Check-Host.net; hỗ trợ tối đa 50 node và cổng TCP/UDP riêng.
-- Thêm Record qua Check-Host.cc trên một node gần Việt Nam; hỗ trợ A/AAAA, A, AAAA, NS, CNAME, SOA, MX, TXT, SRV, CAA, DNSKEY, SPF, ANY và **Tất cả bản ghi**.
-- Chế độ Tất cả bản ghi kiểm tra 11 loại cụ thể, hiển thị tiến độ và hợp nhất kết quả.
-- Thêm IP Info qua IPGeolocation.io API v3; API key chỉ lưu cục bộ và không xuất hiện trong lịch sử hoặc kết quả.
-- Thêm Whois, menu chuột phải **Tra cứu WHOIS nhanh**, chuẩn hóa ngày `DD/MM/YYYY` và giao diện kết quả gọn hơn.
-- Cho phép kéo thả hoặc dùng nút lên/xuống để sắp xếp nút công cụ trong Cài đặt; thứ tự được tự động lưu.
-- Thêm trang xin toàn bộ quyền cần thiết trong lần cài đầu và mục quản lý quyền trong Cài đặt.
-- Theo dõi Portal tự bỏ chọn đúng nguồn khi tab ghim bị đóng hoặc chuyển URL; nguồn còn lại vẫn hoạt động.
-- Lưu thời gian tự tải lại không làm thay đổi trạng thái bật/tắt, nguồn theo dõi hoặc tab đã ghim.
+- Thêm tab **Sao lưu cấu hình** trong Cài đặt để export và import toàn bộ thiết lập qua JSON.
+- File sao lưu gồm cài đặt chung, API key IPGeolocation.io, thứ tự nút công cụ, template tin nhắn, Tag Element, cấu hình VM Portal, Theo dõi Portal và tùy chọn tạo mật khẩu.
+- Import kiểm tra định dạng, phiên bản và giới hạn dữ liệu; hiển thị tóm tắt trước khi ghi đè và giữ nguyên lịch sử, Authenticator.
+- Thêm **Import Auth** ngay trong Cài đặt → Authenticator để nhập file TXT chứa liên kết TOTP, tự bỏ qua tài khoản đã có và giới hạn 100 tài khoản.
+- Bỏ tiêu đề lớn **Check-Host** để tab Công cụ gọn hơn.
+- Chọn **Kiểm tra check host IP** từ menu chuột phải giờ tự chuyển sang **Ping** và chạy ngay với IP/domain đã chọn.
+- Gọn phần liên kết báo cáo của kết quả Record.
 - Giữ kiến trúc Browser-only; extension không tự nhấn Lưu, Tạo VM hoặc Deploy.
 
 ## Xác nhận đóng gói
 
-- Manifest trong các gói là phiên bản **0.2.2.7**, Manifest V3 và không có `nativeMessaging`.
-- Gói Edge Add-ons có `manifest.json` nằm ngay ở gốc ZIP và không chứa installer, mã nguồn hoặc Agent.
+- Manifest trong các gói là phiên bản **0.3.0**, Manifest V3 và không có `nativeMessaging`.
+- Gói Edge Add-ons có `manifest.json` nằm ngay ở gốc ZIP, không chứa installer, mã nguồn hoặc Agent.
 - Bộ cài Windows dùng launcher Go thuần, có kiểm tra `--verify`, cài mới và cập nhật đè.
-- Bộ test **215/215** và production build đã đạt trước khi phát hành.
+- Bộ test **222/222** và production build đã đạt trước khi phát hành.
 - Endpoint Whois được lưu dưới dạng Base64; gói không chứa API key, dữ liệu lịch sử hoặc dữ liệu Portal của người dùng.
 
 ## SHA-256

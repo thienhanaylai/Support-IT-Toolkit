@@ -91,6 +91,18 @@ export function parseAuthenticatorText(value: string): AuthenticatorEntry[] {
   return unique
 }
 
+export function mergeAuthenticatorEntries(
+  existing: AuthenticatorEntry[],
+  imported: AuthenticatorEntry[],
+): { entries: AuthenticatorEntry[]; added: AuthenticatorEntry[]; skipped: number } {
+  const added = imported.filter((entry) => !existing.some((saved) =>
+    saved.secret === entry.secret && saved.issuer === entry.issuer && saved.label === entry.label))
+  if (existing.length + added.length > 100) {
+    throw new Error('Kho Authenticator chỉ lưu tối đa 100 tài khoản.')
+  }
+  return { entries: [...existing, ...added], added, skipped: imported.length - added.length }
+}
+
 export function authenticatorEntryURI(entry: AuthenticatorEntry): string {
   if (!validEntry(entry)) throw new Error('Mã Authenticator đã lưu không hợp lệ.')
   const label = entry.issuer ? `${entry.issuer}:${entry.label}` : entry.label

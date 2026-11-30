@@ -404,6 +404,28 @@ async function saveMonitorInterval(value: unknown): Promise<{ settings: PortalMo
   return { settings: next }
 }
 
+async function applyImportedMonitorSettings(value: unknown): Promise<{ settings: PortalMonitorSettings }> {
+  const next = normalizePortalMonitorSettings(value)
+  if (next.ticketTabId !== undefined && !await selectedMonitorTabIsValid(next.ticketTabId, 'ticket')) {
+    delete next.ticketTabId
+  }
+  if (next.computingErrorTabId !== undefined &&
+      !await selectedMonitorTabIsValid(next.computingErrorTabId, 'computingError')) {
+    delete next.computingErrorTabId
+  }
+  if (next.ticketEnabled && next.ticketTabId === undefined) next.ticketEnabled = false
+  if (next.computingErrorEnabled && next.computingErrorTabId === undefined) next.computingErrorEnabled = false
+  if (!next.enabled || (!next.ticketEnabled && !next.computingErrorEnabled)) {
+    next.enabled = false
+    next.ticketEnabled = false
+    next.computingErrorEnabled = false
+  }
+  await chrome.storage.local.set({ [portalMonitorSettingsKey]: next })
+  await syncMonitorAlarm(next)
+  await syncMonitorTabSelection(next)
+  return { settings: next }
+}
+
 async function selectMonitorTab(
   source: unknown,
   tabId: unknown,
@@ -651,6 +673,11 @@ export function registerPortalMonitor(): void {
     }
     if (message?.type === 'toolkit:get-monitor') {
       void loadMonitorData().then((data) => respond({ ...data, monitorVersion: 16 }), (error) =>
+        respond({ error: error instanceof Error ? error.message : String(error) }))
+      return true
+    }
+    if (message?.type === 'toolkit:apply-monitor-config') {
+      void applyImportedMonitorSettings(message.settings).then(respond, (error) =>
         respond({ error: error instanceof Error ? error.message : String(error) }))
       return true
     }

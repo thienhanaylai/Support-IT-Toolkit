@@ -90,9 +90,37 @@ describe('Settings history', () => {
     const tab = await selectTab('Authenticator')
     const section = document.querySelector('#authenticator-backup')
     expect(section?.textContent).toContain('Export Auth')
+    expect(section?.textContent).toContain('Import Auth')
+    expect(section?.textContent).toContain('otpauth://totp/')
+    expect(section?.querySelector<HTMLInputElement>('input[type="file"]')?.accept).toContain('.txt')
     expect(section?.textContent).toContain('secret TOTP dạng đọc được')
     expect(tab.getAttribute('aria-selected')).toBe('true')
     expect(section?.hasAttribute('hidden')).toBe(false)
+  })
+
+  it('exports the full configuration from the Settings backup tab', async () => {
+    await openSettings()
+    const createObjectURL = vi.fn(() => 'blob:config')
+    const revokeObjectURL = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    await selectTab('Sao lưu cấu hình')
+    const section = document.querySelector('#config-backup')!
+    expect(section.hasAttribute('hidden')).toBe(false)
+    expect(section.textContent).toContain('API key IPGeolocation')
+    expect(section.textContent).toContain('template tin nhắn')
+    expect(section.textContent).toContain('secret Authenticator')
+    expect(section.querySelector<HTMLInputElement>('input[type="file"]')?.accept).toContain('application/json')
+    const exportButton = [...section.querySelectorAll<HTMLButtonElement>('button')]
+      .find(button => button.textContent?.includes('Export cấu hình'))!
+    exportButton.click()
+    await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(section.textContent).toContain('Đã xuất cấu hình'))
+    expect(confirm).toHaveBeenCalled()
+    confirm.mockRestore()
+    click.mockRestore()
   })
 
   it('shows saved records, filters them, and opens the selected result', async () => {

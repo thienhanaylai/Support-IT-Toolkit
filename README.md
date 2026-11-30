@@ -9,10 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.2.2.7"><img src="https://img.shields.io/badge/version-0.2.2.7-1565c0" alt="Version 0.2.2.7"></a>
+  <a href="https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.0"><img src="https://img.shields.io/badge/version-0.3.0-1565c0" alt="Version 0.3.0"></a>
   <img src="https://img.shields.io/badge/Manifest-V3-00a86b" alt="Manifest V3">
   <img src="https://img.shields.io/badge/runtime-Browser--only-0b3a67" alt="Browser-only">
-  <img src="https://img.shields.io/badge/tests-215%20passed-f2b705" alt="215 tests passed">
+  <img src="https://img.shields.io/badge/tests-222%20passed-f2b705" alt="222 tests passed">
 </p>
 
 ---
@@ -28,6 +28,7 @@
 - Soạn nội dung bàn giao VM bằng template và liên kết người dùng Matrix.
 - Lưu lịch sử cục bộ và xuất báo cáo khi người dùng yêu cầu.
 - Đổi thứ tự các nút công cụ trong trang Cài đặt.
+- Xuất và nhập toàn bộ cấu hình qua JSON, gồm API key, template tin nhắn, Tag Element và cấu hình VM/Portal.
 
 Extension chạy hoàn toàn trong trình duyệt, không cần Native Agent, backend, tài khoản riêng hoặc quyền Administrator. Dự án không thu thập telemetry.
 
@@ -35,16 +36,16 @@ Extension chạy hoàn toàn trong trình duyệt, không cần Native Agent, ba
 
 Tải bản mới nhất tại:
 
-**[GitHub Releases — IT Support Toolkit v0.2.2.7](https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.2.2.7)**
+**[GitHub Releases — IT Support Toolkit v0.3.0](https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.0)**
 
 | Gói | Mục đích |
 |---|---|
-| `ITSupportToolkit-Windows.exe` | Cài/cập nhật bằng một file trên Windows (bản 0.2.2.7). |
-| `ITSupportToolkit-Windows.zip` | Bộ cài có mã script đọc được (bản 0.2.2.7). |
-| `ITSupportToolkit-Edge-Store.zip` | Gói riêng để nộp/cập nhật Microsoft Edge Add-ons (bản 0.2.2.7). |
+| `ITSupportToolkit-Windows.exe` | Cài/cập nhật bằng một file trên Windows (bản 0.3.0). |
+| `ITSupportToolkit-Windows.zip` | Bộ cài có mã script đọc được (bản 0.3.0). |
+| `ITSupportToolkit-Edge-Store.zip` | Gói riêng để nộp/cập nhật Microsoft Edge Add-ons (bản 0.3.0). |
 
 > [!NOTE]
-> Bản **0.2.2.7** phát hành đồng thời bộ cài Windows và gói Edge Add-ons. Gói Edge Add-ons đã sẵn sàng để nộp lên Partner Center.
+> Bản **0.3.0** phát hành đồng thời bộ cài Windows và gói Edge Add-ons. Gói Edge Add-ons đã sẵn sàng để nộp lên Partner Center.
 
 > [!NOTE]
 > EXE chỉ chép extension production vào `%LOCALAPPDATA%\ITSupportToolkit\extension`. Nó không gọi PowerShell/CMD, không chạy script tạm, không dùng UI Automation và không tải mã thực thi từ Internet.
@@ -150,6 +151,7 @@ Sau đó bật **Developer mode**, chọn **Load unpacked** và trỏ tới `ext
 - Record gửi domain và loại bản ghi tới một node gần Việt Nam của `api.check-host.cc`; hỗ trợ A/AAAA, A, AAAA, NS, CNAME, SOA, MX, TXT, SRV, CAA, DNSKEY, SPF, ANY và **Tất cả bản ghi**. Chế độ Tất cả bản ghi lần lượt kiểm tra 11 loại cụ thể rồi hợp nhất kết quả.
 - IP Info gửi IPv4/IPv6 tới API v3 của `ipgeolocation.io`. API key do người dùng cấu hình, chỉ lưu trong bộ nhớ cục bộ của extension và không được ghi vào lịch sử/kết quả.
 - Whois chỉ gửi tên miền do người dùng nhập tới WHOIS API đã cấu hình trong bản build, không gửi IP hay thông tin tài khoản.
+- File sao lưu cấu hình do người dùng chủ động xuất có chứa API key và nội dung template dạng đọc được; không gửi file qua kênh công khai.
 - Lịch sử chỉ lưu cục bộ tối đa 50 kết quả khi tùy chọn lưu được bật.
 - Báo cáo HTML chỉ được tạo khi người dùng chủ động xuất.
 - Các trường phổ biến như API key, authorization, password và token được loại khỏi dữ liệu lưu/xuất.
