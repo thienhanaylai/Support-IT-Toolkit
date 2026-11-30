@@ -3,8 +3,10 @@ import { createRoot } from "react-dom/client";
 import {
   Clock3,
   Download,
+  GripVertical,
   History,
   KeyRound,
+  ListOrdered,
   MessageSquareText,
   Moon,
   Pencil,
@@ -20,9 +22,12 @@ import {
 } from "lucide-react";
 import { Header } from "../components/Header";
 import { HistoryItem } from "../components/HistoryItem";
+import { PermissionsCard } from "../components/PermissionsCard";
 import { Result } from "../components/Result";
 import { downloadAuthenticatorExport, loadAuthenticatorEntries } from "../services/authenticator";
 import { hasPortalAccess, removePortalAccess, requestPortalAccess } from "../services/portalAccess";
+import { hasWebAccess } from "../services/permissions";
+import { defaultToolOrder, toolButtonLabels, type ToolButtonId } from "../services/toolOrder";
 import { downloadReport } from "../services/report";
 import {
   createMessageTemplate,
@@ -56,6 +61,7 @@ import "../style.css";
 
 type OptionsTab =
   | "preferences"
+  | "tool-order"
   | "tag-elements"
   | "message-templates"
   | "authenticator-backup"
@@ -64,10 +70,11 @@ type OptionsTab =
 
 const optionsTabs: Array<{ id: OptionsTab; label: string }> = [
   { id: "preferences", label: "Tùy chọn" },
+  { id: "tool-order", label: "Nút công cụ" },
   { id: "tag-elements", label: "Tag Element" },
   { id: "message-templates", label: "Template tin nhắn" },
   { id: "authenticator-backup", label: "Authenticator" },
-  { id: "portal-access", label: "Quyền Portal" },
+  { id: "portal-access", label: "Quyền truy cập" },
   { id: "history", label: "Lịch sử" },
 ];
 
@@ -81,12 +88,18 @@ function App() {
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [toolOrder, setToolOrder] = useState<ToolButtonId[]>(defaultToolOrder);
+  const [toolOrderSaved, setToolOrderSaved] = useState(false);
+  const [toolOrderError, setToolOrderError] = useState("");
+  const [draggedTool, setDraggedTool] = useState<ToolButtonId | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: ToolButtonId; position: "before" | "after" } | null>(null);
   const [history, setHistory] = useState<CheckRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState("");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [portalAccess, setPortalAccess] = useState<boolean | null>(null);
+  const [broadAccess, setBroadAccess] = useState(false);
   const [portalBusy, setPortalBusy] = useState(false);
   const [portalError, setPortalError] = useState("");
   const [authExporting, setAuthExporting] = useState(false);
@@ -111,6 +124,7 @@ function App() {
       .then(value => {
         if (!mounted) return;
         setSettings(value);
+        setToolOrder(value.toolOrder);
         applyTheme(value.theme);
       })
       .catch(() => {
@@ -133,6 +147,11 @@ function App() {
       .catch(() => {
         if (mounted) setPortalAccess(false);
       });
+    void hasWebAccess()
+      .then(allowed => {
+        if (mounted) setBroadAccess(allowed);
+      })
+      .catch(() => {});
     void loadTagElementGroups()
       .then(groups => {
         if (!mounted) return;
@@ -166,6 +185,7 @@ function App() {
         void getSettings().then(value => {
           if (!mounted) return;
           setSettings(value);
+          setToolOrder(value.toolOrder);
           applyTheme(value.theme);
         });
       }
@@ -179,7 +199,12 @@ function App() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const next = { ...settings, timeoutMs: safeTimeout(settings.timeoutMs) };
+    const next = {
+      ...settings,
+      timeoutMs: safeTimeout(settings.timeoutMs),
+      ipGeolocationApiKey: settings.ipGeolocationApiKey.trim(),
+      toolOrder,
+    };
     try {
       await chrome.storage.local.set({ settings: next });
       setSettings(next);
@@ -206,6 +231,10 @@ function App() {
 
   async function changePortalAccess(enabled: boolean) {
     if (portalBusy) return;
+    if (!enabled && broadAccess) {
+      setPortalError("Quyền Portal đang nằm trong quyền HTTP/HTTPS chung. Hãy thu hồi quyền trang web của extension trong trình duyệt nếu muốn tắt hoàn toàn.");
+      return;
+    }
     setPortalBusy(true);
     setPortalError("");
     try {
@@ -254,6 +283,40 @@ function App() {
     setSaved(false);
     setSettings(current => ({ ...current, theme }));
     applyTheme(theme);
+  }
+
+  async function persistToolOrder(next: ToolButtonId[]) {
+    setToolOrder(next);
+    setToolOrderSaved(false);
+    setToolOrderError("");
+    try {
+      const current = await getSettings();
+      const merged = { ...current, toolOrder: next };
+      await chrome.storage.local.set({ settings: merged });
+      setSettings(merged);
+      setToolOrderSaved(true);
+    } catch {
+      setToolOrderError("Không thể lưu thứ tự nút. Hãy thử lại.");
+    }
+  }
+
+  function moveTool(index: number, delta: number) {
+    const target = index + delta;
+    if (target < 0 || target >= toolOrder.length) return;
+    const next = [...toolOrder];
+    [next[index], next[target]] = [next[target], next[index]];
+    void persistToolOrder(next);
+  }
+
+  function dropTool(sourceId: ToolButtonId, targetId: ToolButtonId, position: "before" | "after") {
+    setDraggedTool(null);
+    setDropTarget(null);
+    if (sourceId === targetId) return;
+    const next = toolOrder.filter(id => id !== sourceId);
+    const targetIndex = next.indexOf(targetId);
+    if (targetIndex < 0) return;
+    next.splice(targetIndex + (position === "after" ? 1 : 0), 0, sourceId);
+    void persistToolOrder(next);
   }
 
   function updateTagGroup(groupId: string, change: (group: TagElementGroup) => TagElementGroup) {
@@ -425,6 +488,26 @@ function App() {
               </div>
               <small>Từ 500 đến 10.000 ms cho mỗi lần kiểm tra.</small>
             </div>
+            <div className="options-field">
+              <label htmlFor="ip-geolocation-api-key">IPGeolocation.io API key</label>
+              <input
+                id="ip-geolocation-api-key"
+                type="password"
+                autoComplete="off"
+                maxLength={256}
+                placeholder="Nhập API key để dùng IP Info"
+                value={settings.ipGeolocationApiKey}
+                onChange={event => {
+                  setSaved(false);
+                  setSettings({ ...settings, ipGeolocationApiKey: event.target.value });
+                }}
+              />
+              <small>
+                Chỉ lưu trong bộ nhớ cục bộ của extension, không ghi vào lịch sử.
+                Gói miễn phí có 1.000 credit/ngày.{" "}
+                <a href="https://app.ipgeolocation.io/" target="_blank" rel="noreferrer">Lấy API key</a>
+              </small>
+            </div>
             <label className="options-toggle" htmlFor="save-history">
               <span>
                 <strong>Lưu lịch sử kiểm tra</strong>
@@ -483,6 +566,81 @@ function App() {
             )}
           </div>
         </form>
+
+        <section
+          id="tool-order"
+          hidden={activeOptionsTab !== "tool-order"}
+          className="options-section tool-order-options"
+          aria-labelledby="tool-order-title"
+        >
+          <div className="options-section-heading">
+            <span className="options-section-icon">
+              <ListOrdered size={19} />
+            </span>
+            <div>
+              <h2 id="tool-order-title">Thứ tự nút trong tab Công cụ</h2>
+              <p>Kéo thả hoặc dùng nút mũi tên để sắp xếp. Thay đổi được lưu ngay.</p>
+            </div>
+          </div>
+          <ol className="tool-order-list" aria-label="Thứ tự nút công cụ">
+            {toolOrder.map((id, index) => {
+              const position = dropTarget?.id === id ? dropTarget.position : "";
+              return (
+                <li
+                  key={id}
+                  draggable
+                  className={`${draggedTool === id ? "is-dragging" : ""}${position ? ` is-drop-${position}` : ""}`.trim()}
+                  onDragStart={event => {
+                    setDraggedTool(id);
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", id);
+                  }}
+                  onDragOver={event => {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setDropTarget({
+                      id,
+                      position: event.clientY < rect.top + rect.height / 2 ? "before" : "after",
+                    });
+                  }}
+                  onDrop={event => {
+                    event.preventDefault();
+                    const source = (event.dataTransfer.getData("text/plain") || draggedTool) as ToolButtonId | null;
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const dropPosition = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+                    if (source) dropTool(source, id, dropPosition);
+                    else { setDraggedTool(null); setDropTarget(null); }
+                  }}
+                  onDragEnd={() => { setDraggedTool(null); setDropTarget(null); }}
+                >
+                  <span className="tool-order-handle" aria-hidden="true"><GripVertical size={16} /></span>
+                  <span className="tool-order-label">{index + 1}. {toolButtonLabels[id]}</span>
+                  <div>
+                    <button
+                      type="button"
+                      aria-label={`Đưa ${toolButtonLabels[id]} lên`}
+                      disabled={index === 0}
+                      onClick={() => moveTool(index, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Đưa ${toolButtonLabels[id]} xuống`}
+                      disabled={index === toolOrder.length - 1}
+                      onClick={() => moveTool(index, 1)}
+                    >
+                      ↓
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          {toolOrderSaved && <span className="success" role="status">Đã lưu thứ tự nút.</span>}
+          {toolOrderError && <span className="options-error" role="alert">{toolOrderError}</span>}
+        </section>
 
         <section
           id="tag-elements"
@@ -831,10 +989,15 @@ function App() {
               <ShieldCheck size={19} />
             </span>
             <div>
-              <h2 id="portal-access-options-title">Quyền truy cập Portal Long Vân</h2>
-              <p>Quản lý quyền sao chép và dán cấu hình VM trên Portal.</p>
+              <h2 id="portal-access-options-title">Quyền truy cập</h2>
+              <p>Xem toàn bộ quyền extension cần và cấp một lần thay vì chờ từng chức năng.</p>
             </div>
           </div>
+          <PermissionsCard onGranted={(granted) => {
+            if (!granted) return;
+            setBroadAccess(true);
+            setPortalAccess(true);
+          }} />
           <label className="options-toggle" htmlFor="portal-access-toggle">
             <span>
               <strong>Cho phép truy cập portal.longvan.vn</strong>
@@ -846,11 +1009,16 @@ function App() {
             <input
               id="portal-access-toggle"
               type="checkbox"
-              disabled={portalBusy || portalAccess === null}
+              disabled={portalBusy || portalAccess === null || broadAccess}
               checked={portalAccess === true}
               onChange={event => void changePortalAccess(event.target.checked)}
             />
           </label>
+          {broadAccess && (
+            <p className="agent-note">
+              Quyền Portal đang được cấp chung trong quyền HTTP/HTTPS. Dùng công tắc Portal trên popup để ẩn/hiện công cụ.
+            </p>
+          )}
           {portalAccess === true && (
             <p className="success" role="status">
               Đã cấp quyền Portal.

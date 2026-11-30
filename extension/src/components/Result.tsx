@@ -5,7 +5,9 @@ import { formatMXToolbox, formatWHOIS } from '../services/domainLookup'
 import { formatVMInfo } from '../services/vmInfo'
 import type { CheckRecord } from '../services/storage'
 import { WhoisResult } from './WhoisResult'
+import { WhoisLookupResult } from './WhoisLookupResult'
 import { TlsResult } from './TlsResult'
+import { CheckHostResult } from './CheckHostResult'
 
 export function Result({ record, onCopyCurrentVM, copyingCurrentVM = false, copiedCurrentVM = false }: {
   record: CheckRecord
@@ -22,6 +24,8 @@ export function Result({ record, onCopyCurrentVM, copyingCurrentVM = false, copi
   const isVMInfo = record.tool === 'Thông tin VM'
   const isDNSCheck = record.tool === 'DNS Check'
   const isDoH = record.tool === 'DNS over HTTPS'
+  const isCheckHost = record.tool === 'Check-Host'
+  const isWhoisLookup = record.tool === 'Whois'
   const isDomainLookup = record.tool === 'MXToolbox' || record.tool === 'WHOIS' || record.tool === 'WHOIS / RDAP'
   const scanRows = Array.isArray(record.result.ports) ? record.result.ports.filter(
     (item): item is { port: number; state: string; service?: string; durationMs?: number } =>
@@ -52,12 +56,20 @@ export function Result({ record, onCopyCurrentVM, copyingCurrentVM = false, copi
     </button>
   </div> : copyButton
 
-  return <section className={`result result-${record.status}`}>
-    <div className="result-heading"><span className="status-dot" /><strong>{record.tool}</strong><span className="result-time">{new Date(record.at).toLocaleString('vi-VN')}</span></div>
-    <div className="result-target">{record.target}</div>
-    {!isPingWithOutput && <div className="source">{record.source}</div>}
+  return <section className={`result result-${record.status}${isCheckHost ? ' check-host-result-card' : ''}`}>
+    <div className="result-heading">
+      <span className="status-dot" />
+      <strong>{record.tool}</strong>
+      {isWhoisLookup && <>
+        <span className="result-heading-separator" aria-hidden="true">·</span>
+        <span className="result-heading-target">{record.target}</span>
+      </>}
+      <span className="result-time">{new Date(record.at).toLocaleString('vi-VN')}</span>
+    </div>
+    {!isWhoisLookup && <div className="result-target">{record.target}</div>}
+    {!isPingWithOutput && !isWhoisLookup && <div className="source">{record.source}</div>}
     {!rawOutput && vmCopyButtons}
-    {isPingWithOutput || isHTTPPing || (isLAN && rawOutput) ? null : record.tool === 'WHOIS' ? <WhoisResult result={record.result} /> : record.tool === 'SSL / TLS' ? <TlsResult result={record.result} /> : isLAN ? <pre>{formatLAN(record.result)}</pre> : isDNSCheck ? <pre>{formatDNSCheck(record.result)}</pre> : isDoH ? <pre>{formatDoH(record.result)}</pre> : isVMInfo || isDomainLookup ? <pre>{isVMInfo ? formatVMInfo(record.result) : record.tool === 'MXToolbox' ? formatMXToolbox(record.result) : formatWHOIS(record.result)}</pre> : scanRows ? <>
+    {isPingWithOutput || isHTTPPing || (isLAN && rawOutput) ? null : isWhoisLookup ? <WhoisLookupResult result={record.result} /> : record.tool === 'WHOIS' ? <WhoisResult result={record.result} /> : record.tool === 'SSL / TLS' ? <TlsResult result={record.result} /> : isLAN ? <pre>{formatLAN(record.result)}</pre> : isDNSCheck ? <pre>{formatDNSCheck(record.result)}</pre> : isDoH ? <pre>{formatDoH(record.result)}</pre> : isCheckHost ? <CheckHostResult result={record.result} /> : isVMInfo || isDomainLookup ? <pre>{isVMInfo ? formatVMInfo(record.result) : record.tool === 'MXToolbox' ? formatMXToolbox(record.result) : formatWHOIS(record.result)}</pre> : scanRows ? <>
       <div className="scan-summary"><strong>{String(record.result.openCount ?? 0)} mở</strong><span>{String(record.result.closedCount ?? 0)} đóng</span><span>{String(record.result.timeoutCount ?? 0)} timeout</span></div>
       <div className="scan-address">IP kiểm tra: {String(record.result.resolvedIp ?? record.target)}</div>
       <div className="scan-table-wrap"><table className="scan-table"><thead><tr><th>PORT</th><th>GỢI Ý</th><th>TRẠNG THÁI</th><th>ĐỘ TRỄ</th></tr></thead><tbody>

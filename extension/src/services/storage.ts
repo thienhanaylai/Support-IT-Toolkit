@@ -1,3 +1,5 @@
+import { defaultToolOrder, normalizeToolOrder, type ToolButtonId } from './toolOrder'
+
 export type CheckRecord = {
   id: string
   at: string
@@ -13,6 +15,8 @@ export type Settings = {
   saveHistory: boolean
   theme: Theme
   portalToolsEnabled: boolean
+  ipGeolocationApiKey: string
+  toolOrder: ToolButtonId[]
 }
 export const maxHistoryRecords = 50
 export const defaultSettings: Settings = {
@@ -20,6 +24,8 @@ export const defaultSettings: Settings = {
   saveHistory: true,
   theme: 'light',
   portalToolsEnabled: true,
+  ipGeolocationApiKey: '',
+  toolOrder: defaultToolOrder,
 }
 
 export function applyTheme(theme: Theme): void {
@@ -49,6 +55,10 @@ export async function getSettings(): Promise<Settings> {
     saveHistory: saved?.saveHistory ?? defaultSettings.saveHistory,
     theme: saved?.theme === 'dark' ? 'dark' : 'light',
     portalToolsEnabled: saved?.portalToolsEnabled !== false,
+    ipGeolocationApiKey: typeof saved?.ipGeolocationApiKey === 'string'
+      ? saved.ipGeolocationApiKey.trim()
+      : '',
+    toolOrder: normalizeToolOrder(saved?.toolOrder),
   }
 }
 

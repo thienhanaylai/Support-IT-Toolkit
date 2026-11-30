@@ -10,9 +10,10 @@ import {
 } from '../services/portalMonitor'
 
 let snapshotQueue: Promise<void> = Promise.resolve()
+let monitorTabQueue: Promise<void> = Promise.resolve()
 let migrationPromise: Promise<void> = Promise.resolve()
 const portalMonitorDataVersionKey = 'portalMonitorDataVersion'
-const portalMonitorDataVersion = 5
+const portalMonitorDataVersion = 6
 
 async function loadMonitorData(): Promise<{ settings: PortalMonitorSettings; state: PortalMonitorState }> {
   await migrationPromise
@@ -96,6 +97,11 @@ async function migratePortalMonitorData(): Promise<void> {
     nextSettings.computingErrorEnabled = false
     delete nextSettings.ticketTabId
     delete nextSettings.computingErrorTabId
+  }
+  if (previousVersion < 6) {
+    if (nextSettings.ticketTabId === undefined) nextSettings.ticketEnabled = false
+    if (nextSettings.computingErrorTabId === undefined) nextSettings.computingErrorEnabled = false
+    if (!nextSettings.ticketEnabled && !nextSettings.computingErrorEnabled) nextSettings.enabled = false
   }
   await chrome.storage.local.set({
     [portalMonitorDataVersionKey]: portalMonitorDataVersion,
@@ -387,6 +393,17 @@ async function saveSettings(value: unknown, openMissingTabs = false): Promise<{
   return { settings, state, reloaded, opened: openedTabIds.length }
 }
 
+async function saveMonitorInterval(value: unknown): Promise<{ settings: PortalMonitorSettings }> {
+  const { settings } = await loadMonitorData()
+  const next = normalizePortalMonitorSettings({
+    ...settings,
+    intervalSeconds: value,
+  })
+  await chrome.storage.local.set({ [portalMonitorSettingsKey]: next })
+  await syncMonitorAlarm(next)
+  return { settings: next }
+}
+
 async function selectMonitorTab(
   source: unknown,
   tabId: unknown,
@@ -442,8 +459,14 @@ async function clearUnavailableMonitorTab(tabId: number, url?: string): Promise<
     (!url || !isPortalMonitorUrl(url, 'computingError'))
   if (!ticketUnavailable && !computingUnavailable) return
   const next = { ...settings }
-  if (ticketUnavailable) delete next.ticketTabId
-  if (computingUnavailable) delete next.computingErrorTabId
+  if (ticketUnavailable) {
+    delete next.ticketTabId
+    next.ticketEnabled = false
+  }
+  if (computingUnavailable) {
+    delete next.computingErrorTabId
+    next.computingErrorEnabled = false
+  }
   const hasActiveTab =
     (next.ticketEnabled && next.ticketTabId !== undefined) ||
     (next.computingErrorEnabled && next.computingErrorTabId !== undefined)
@@ -582,11 +605,13 @@ export function registerPortalMonitor(): void {
     void initialMonitorSync.then(() => disableMonitorForBrowserStartup()).catch(() => {})
   })
   chrome.tabs?.onRemoved?.addListener((tabId) => {
-    void clearUnavailableMonitorTab(tabId).catch(() => {})
+    const clear = () => clearUnavailableMonitorTab(tabId)
+    monitorTabQueue = monitorTabQueue.then(clear, clear).catch(() => {})
   })
   chrome.tabs?.onUpdated?.addListener((tabId, changeInfo, tab) => {
     if (changeInfo.url !== undefined) {
-      void clearUnavailableMonitorTab(tabId, tab.url ?? changeInfo.url).catch(() => {})
+      const clear = () => clearUnavailableMonitorTab(tabId, tab.url ?? changeInfo.url)
+      monitorTabQueue = monitorTabQueue.then(clear, clear).catch(() => {})
     }
   })
   chrome.notifications?.onClicked?.addListener((notificationId) => {
@@ -602,6 +627,7 @@ export function registerPortalMonitor(): void {
     enabled?: unknown
     tabId?: unknown
     openMissingTabs?: unknown
+    intervalSeconds?: unknown
   }, sender, respond) => {
     if (message?.type === 'toolkit:monitor-snapshot') {
       const receive = () => receiveSnapshot(message.snapshot, sender)
@@ -624,7 +650,12 @@ export function registerPortalMonitor(): void {
       return true
     }
     if (message?.type === 'toolkit:get-monitor') {
-      void loadMonitorData().then((data) => respond({ ...data, monitorVersion: 14 }), (error) =>
+      void loadMonitorData().then((data) => respond({ ...data, monitorVersion: 16 }), (error) =>
+        respond({ error: error instanceof Error ? error.message : String(error) }))
+      return true
+    }
+    if (message?.type === 'toolkit:save-monitor-interval') {
+      void saveMonitorInterval(message.intervalSeconds).then(respond, (error) =>
         respond({ error: error instanceof Error ? error.message : String(error) }))
       return true
     }

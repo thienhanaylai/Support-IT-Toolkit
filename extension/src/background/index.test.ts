@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defaultToolOrder } from '../services/toolOrder'
 
-afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resetModules() })
 
 describe('context menu popup', () => {
   it('opens at a width that accommodates the full extension layout', async () => {
@@ -17,14 +18,33 @@ describe('context menu popup', () => {
     await import('./index')
     onClicked!({ menuItemId: 'check-selection', selectionText: ' example.com ' })
     await vi.waitFor(() => expect(create).toHaveBeenCalledOnce())
-    expect(set).toHaveBeenCalledWith({ selectedTarget: 'example.com' })
+    expect(set).toHaveBeenCalledWith({ selectedTarget: 'example.com', selectedTool: 'check_host' })
     expect(create).toHaveBeenCalledWith({
       url: 'chrome-extension://test/popup.html', type: 'popup', width: 578, height: 720,
     })
   })
 
-  it('opens Browser-only onboarding only on first install, not on extension updates', async () => {
-    let onInstalled: ((details: { reason: string }) => void) | undefined
+  it('opens the WHOIS quick lookup without asking for host access inside the popup', async () => {
+    let onClicked: ((info: { menuItemId: string; selectionText?: string }) => void) | undefined
+    const set = vi.fn(async () => {})
+    const create = vi.fn(async () => ({}))
+    const request = vi.fn(async () => true)
+    vi.stubGlobal('chrome', {
+      runtime: { onInstalled: { addListener: vi.fn() }, onMessage: { addListener: vi.fn() },
+        getURL: (file: string) => `chrome-extension://test/${file}` },
+      contextMenus: { onClicked: { addListener: (fn: typeof onClicked) => { onClicked = fn } } },
+      permissions: { request },
+      storage: { session: { set } },
+      windows: { create },
+    })
+    await import('./index')
+    onClicked!({ menuItemId: 'whois-selection', selectionText: ' Example.COM. ' })
+    await vi.waitFor(() => expect(create).toHaveBeenCalledOnce())
+    expect(request).not.toHaveBeenCalled()
+    expect(set).toHaveBeenCalledWith({ selectedTarget: 'Example.COM.', selectedTool: 'whois' })
+  })
+
+  it('opens Browser-only onboarding only on first install, not on extension updates', async () => {    let onInstalled: ((details: { reason: string }) => void) | undefined
     const create = vi.fn(async () => ({}))
     vi.stubGlobal('chrome', {
       runtime: {
@@ -32,7 +52,7 @@ describe('context menu popup', () => {
         onMessage: { addListener: vi.fn() },
         getURL: (file: string) => `chrome-extension://test/${file}`,
       },
-      contextMenus: { create: vi.fn(), onClicked: { addListener: vi.fn() } },
+      contextMenus: { removeAll: (callback: () => void) => callback(), create: vi.fn(), onClicked: { addListener: vi.fn() } },
       sidePanel: { setPanelBehavior: vi.fn(async () => {}) },
       tabs: { create },
     })
@@ -184,6 +204,8 @@ describe('context menu popup', () => {
       saveHistory: true,
       theme: 'dark',
       portalToolsEnabled: false,
+      ipGeolocationApiKey: '',
+      toolOrder: defaultToolOrder,
     } })
     expect(query).toHaveBeenCalledWith({ url: ['https://portal.longvan.vn/*'] })
     expect(sendMessage).toHaveBeenCalledWith(31, {

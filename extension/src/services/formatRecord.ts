@@ -1,5 +1,6 @@
 import type { CheckRecord } from './storage'
 import { formatMXToolbox, formatWHOIS } from './domainLookup'
+import { formatWhoisText } from './network/whois'
 import { formatVMInfo } from './vmInfo'
 
 export function formatRecord(record: CheckRecord): string {
@@ -79,7 +80,11 @@ export function formatDoH(result: Record<string, unknown>): string {
 
 export function getCopyText(record: CheckRecord): string {
   if (record.tool === 'IP Public') return publicIP(record.result) ?? ''
+  if (record.tool === 'Check-Host') {
+    return typeof record.result.text === 'string' ? record.result.text : formatRecord(record)
+  }
   if (record.tool === 'Thông tin VM') return formatVMInfo(record.result)
+  if (record.tool === 'Whois') return formatWhoisText(record.result)
   if (record.tool === 'DNS Check') return formatDNSCheck(record.result)
   if (record.tool === 'DNS over HTTPS') return formatDoH(record.result)
   if (record.tool === 'MXToolbox') return formatMXToolbox(record.result)

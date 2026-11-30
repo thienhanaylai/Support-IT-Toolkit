@@ -33,6 +33,7 @@ it('reloads selected Portal tabs, baselines once, then notifies and updates the 
       enabled?: unknown
       tabId?: unknown
       openMissingTabs?: unknown
+      intervalSeconds?: unknown
     },
     sender: chrome.runtime.MessageSender,
     respond: (value: unknown) => void,
@@ -157,6 +158,7 @@ it('reloads selected Portal tabs, baselines once, then notifies and updates the 
     enabled?: unknown
     tabId?: unknown
     openMissingTabs?: unknown
+    intervalSeconds?: unknown
   }) {
     const listener = listeners[0]
     return new Promise<Record<string, unknown>>((resolve) => {
@@ -170,7 +172,7 @@ it('reloads selected Portal tabs, baselines once, then notifies and updates the 
   }
 
   const migrated = await send({ type: 'toolkit:get-monitor' })
-  expect(migrated.monitorVersion).toBe(14)
+  expect(migrated.monitorVersion).toBe(16)
   const migratedState = migrated.state as {
     activeCounts: { computingError: number }
     totals: { computingError: number }
@@ -212,6 +214,23 @@ it('reloads selected Portal tabs, baselines once, then notifies and updates the 
   })
   expect(reload).toHaveBeenCalledWith(7)
   expect(reload).not.toHaveBeenCalledWith(8)
+
+  reload.mockClear()
+  const intervalOnly = await send({
+    type: 'toolkit:save-monitor-interval',
+    intervalSeconds: 240,
+  })
+  expect(intervalOnly.settings).toEqual(expect.objectContaining({
+    enabled: true,
+    ticketEnabled: true,
+    computingErrorEnabled: false,
+    ticketTabId: 7,
+    intervalSeconds: 240,
+  }))
+  expect(reload).not.toHaveBeenCalled()
+  expect(alarmCreate).toHaveBeenCalledWith('portal-monitor-refresh-ticket', {
+    delayInMinutes: 4, periodInMinutes: 4,
+  })
 
   await send({
     type: 'toolkit:monitor-snapshot',
@@ -334,12 +353,37 @@ it('reloads selected Portal tabs, baselines once, then notifies and updates the 
       intervalSeconds: 10,
     },
   })
-  expect(alarmCreate).toHaveBeenCalledTimes(1)
+  expect(alarmCreate).toHaveBeenCalledTimes(2)
 
   removedTabListeners[0](7)
   await vi.waitFor(() => {
-    expect(storage.portalMonitorSettings).toEqual(expect.objectContaining({ enabled: false }))
+    expect(storage.portalMonitorSettings).toEqual(expect.objectContaining({
+      enabled: false,
+      ticketEnabled: false,
+    }))
     expect(storage.portalMonitorSettings).not.toHaveProperty('ticketTabId')
+  })
+
+  await send({
+    type: 'toolkit:save-monitor',
+    settings: {
+      enabled: true,
+      ticketEnabled: true,
+      computingErrorEnabled: true,
+      ticketTabId: 7,
+      computingErrorTabId: 22,
+      intervalSeconds: 10,
+    },
+  })
+  removedTabListeners[0](22)
+  await vi.waitFor(() => {
+    expect(storage.portalMonitorSettings).toEqual(expect.objectContaining({
+      enabled: true,
+      ticketEnabled: true,
+      computingErrorEnabled: false,
+      ticketTabId: 7,
+    }))
+    expect(storage.portalMonitorSettings).not.toHaveProperty('computingErrorTabId')
   })
 
   await send({ type: 'toolkit:monitor-select-tab', source: 'ticket', tabId: 7 })
@@ -358,7 +402,10 @@ it('reloads selected Portal tabs, baselines once, then notifies and updates the 
     url: 'https://portal.longvan.vn/dashboard.xhtml',
   } as chrome.tabs.Tab)
   await vi.waitFor(() => {
-    expect(storage.portalMonitorSettings).toEqual(expect.objectContaining({ enabled: false }))
+    expect(storage.portalMonitorSettings).toEqual(expect.objectContaining({
+      enabled: false,
+      ticketEnabled: false,
+    }))
     expect(storage.portalMonitorSettings).not.toHaveProperty('ticketTabId')
   })
 

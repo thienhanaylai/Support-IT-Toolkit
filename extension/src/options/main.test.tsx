@@ -64,7 +64,7 @@ afterEach(() => {
 describe('Settings history', () => {
   it('can grant and revoke Portal access from Settings', async () => {
     const { permissionRequest, permissionRemove } = await openSettings()
-    await selectTab('Quyền Portal')
+    await selectTab('Quyền truy cập')
     expect(document.querySelector('#preferences')?.hasAttribute('hidden')).toBe(true)
     expect(document.querySelector('#portal-access')?.hasAttribute('hidden')).toBe(false)
     const toggle = document.querySelector<HTMLInputElement>('#portal-access-toggle')!
@@ -133,6 +133,63 @@ describe('Settings history', () => {
     changed([records[1]])
     await vi.waitFor(() => expect(document.querySelectorAll('.options-history-list .recent')).toHaveLength(1))
     expect(document.querySelector('.options-history-list')?.textContent).toContain('test.net:443')
+  })
+
+  it('reorders the tool buttons by drag and drop', async () => {
+    const { set } = await openSettings()
+    await selectTab('Nút công cụ')
+    await vi.waitFor(() => expect(document.querySelectorAll('.tool-order-list li')).toHaveLength(7))
+    const items = [...document.querySelectorAll<HTMLLIElement>('.tool-order-list li')]
+    const dataTransfer = {
+      effectAllowed: '', dropEffect: '',
+      setData: vi.fn(), getData: vi.fn(() => 'ping'),
+    }
+    const dragEvent = (type: string, clientY = 0) => {
+      const event = new MouseEvent(type, { bubbles: true, clientY })
+      Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+      return event
+    }
+    items[0].dispatchEvent(dragEvent('dragstart'))
+    items[2].dispatchEvent(dragEvent('dragover', 1))
+    items[2].dispatchEvent(dragEvent('drop', 1))
+
+    await vi.waitFor(() => expect(set).toHaveBeenCalledWith({
+      settings: expect.objectContaining({
+        toolOrder: ['http', 'tcp', 'ping', 'udp', 'dns', 'ip_info', 'whois'],
+      }),
+    }))
+  })
+
+  it('stores the IPGeolocation.io API key in local settings', async () => {
+    const { set } = await openSettings()
+    await selectTab('Tùy chọn')
+    const input = document.querySelector<HTMLInputElement>('#ip-geolocation-api-key')!
+    expect(input.type).toBe('password')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, '  test-api-key  ')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    document.querySelector<HTMLButtonElement>('.options-save button')!.click()
+    await vi.waitFor(() => expect(set).toHaveBeenCalledWith({
+      settings: expect.objectContaining({ ipGeolocationApiKey: 'test-api-key' }),
+    }))
+  })
+
+  it('reorders the tool buttons from the dedicated Settings tab', async () => {
+    const { set } = await openSettings()
+    await selectTab('Nút công cụ')
+    const down = await vi.waitFor(() => {
+      const button = document.querySelector<HTMLButtonElement>('button[aria-label="Đưa Ping xuống"]')
+      expect(button).not.toBeNull()
+      return button!
+    })
+    down.click()
+    await vi.waitFor(() => expect(
+      [...document.querySelectorAll('.tool-order-list .tool-order-label')].map(item => item.textContent),
+    ).toEqual(['1. HTTP', '2. Ping', '3. TCP', '4. UDP', '5. Record', '6. IP Info', '7. Whois']))
+    await vi.waitFor(() => expect(set).toHaveBeenCalledWith({
+      settings: expect.objectContaining({
+        toolOrder: ['http', 'ping', 'tcp', 'udp', 'dns', 'ip_info', 'whois'],
+      }),
+    }))
   })
 
   it('imports, adds, edits, removes, and saves Tag Element groups and members', async () => {

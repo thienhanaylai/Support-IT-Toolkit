@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "IT Support Toolkit",
-  "version": "0.2.2.6",
+  "version": "0.2.2.7",
   "description": "Công cụ kiểm tra mạng và hỗ trợ Portal trong trình duyệt.",
   "action": {
     "default_popup": "popup.html",
@@ -23,7 +23,7 @@
   "side_panel": { "default_path": "sidepanel.html" },
   "options_page": "options.html",
   "permissions": ["storage", "activeTab", "scripting", "contextMenus", "sidePanel", "alarms", "notifications"],
-  "host_permissions": ["https://ifconfig.me/*", "https://cloudflare-dns.com/*", "https://dns.google/*", "https://dns.quad9.net/*"],
+  "host_permissions": ["https://ifconfig.me/*", "https://cloudflare-dns.com/*", "https://dns.google/*", "https://dns.quad9.net/*", "https://check-host.net/*", "https://api.check-host.cc/*", "https://api.ipgeolocation.io/*"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"

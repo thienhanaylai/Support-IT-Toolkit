@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { draftKey, jobKey } from '../services/work'
+import { whoisApiEndpoint } from '../services/network/whois'
 import { portalVmConfigKey } from '../services/portalVmConfig'
 import { tagElementsStorageKey } from '../services/tagElements'
 
-afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); document.body.innerHTML = '' })
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resetModules(); document.body.innerHTML = '' })
 
 async function showTools() {
   await vi.waitFor(() => expect([...document.querySelectorAll<HTMLButtonElement>('.popup-tabs button')]
@@ -57,7 +58,7 @@ it('toggles all injected Portal tools from the popup header', async () => {
   expect(toggle.textContent).toContain('Disable')
 })
 
-it('restores the form and live progress after the popup is reopened, then shows the completed result', async () => {
+it('keeps legacy HTTP jobs hidden when the popup is reopened', async () => {
   document.body.innerHTML = '<div id="root"></div>'
   const scrollIntoView = vi.fn()
   Element.prototype.scrollIntoView = scrollIntoView
@@ -86,27 +87,12 @@ it('restores the form and live progress after the popup is reopened, then shows 
   await import('./main')
   await showTools()
   await vi.waitFor(() => expect((document.querySelector('#target') as HTMLInputElement)?.value).toBe('https://example.com/'))
-  const domainTools = document.querySelector('.domain-tool-section')!
-  const vmTools = document.querySelector('.vm-tool-section')!
-  const networkTools = document.querySelector('.network-info-section')!
-  expect(domainTools.contains(document.querySelector('#target'))).toBe(true)
-  expect(domainTools.textContent).not.toContain('DOMAIN HOẶC ĐỊA CHỈ IP')
-  expect(document.querySelector('#target')?.getAttribute('aria-label')).toBe('URL HTTP hoặc HTTPS')
-  expect(vmTools.textContent).toContain('THÔNG TIN VM')
-  expect(vmTools.textContent).toContain('Thông tin VM')
-  expect(vmTools.textContent).not.toContain('Mạng LAN')
-  expect(vmTools.textContent).not.toContain('IP Public')
-  expect(networkTools.textContent).toContain('THÔNG TIN MẠNG')
-  expect(networkTools.textContent).not.toContain('Mạng LAN')
-  expect(networkTools.textContent).toContain('IP Public')
-  expect(networkTools.textContent).not.toContain('Thông tin VM')
-  expect(domainTools.compareDocumentPosition(vmTools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(vmTools.compareDocumentPosition(networkTools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(document.body.textContent).toContain('[1] HTTP 200')
-  expect(document.body.textContent).toContain('Đang kiểm tra HTTP Ping')
-  expect(domainTools.querySelector('.checking')?.textContent).toContain('Đang kiểm tra HTTP Ping')
-  expect(vmTools.querySelector('.checking')).toBeNull()
-  expect(networkTools.querySelector('.checking')).toBeNull()
+  expect(document.querySelector('.check-host-workspace')).not.toBeNull()
+  expect(document.querySelector('.domain-tool-section')).toBeNull()
+  expect(document.querySelector('.vm-tool-section')).toBeNull()
+  expect(document.querySelector('.network-info-section')).toBeNull()
+  expect(document.body.textContent).not.toContain('[1] HTTP 200')
+  expect(document.body.textContent).not.toContain('Đang kiểm tra HTTP Ping')
   expect(scrollIntoView).not.toHaveBeenCalled()
 
   const record = {
@@ -114,8 +100,43 @@ it('restores the form and live progress after the popup is reopened, then shows 
     source: 'Trình duyệt · Fetch HTTP', status: 'ok', result: { raw: '[1] HTTP 200 · 20 ms' },
   }
   onChanged?.({ [jobKey]: { newValue: { ...running, status: 'done', record } } }, 'session')
-  await vi.waitFor(() => expect(document.querySelector('.domain-tool-section .result')?.textContent).toContain('[1] HTTP 200 · 20 ms'))
+  expect(document.querySelector('.result')).toBeNull()
   expect(scrollIntoView).not.toHaveBeenCalled()
+})
+
+it('does not show an old Ping result while the IP Info tab is restored', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  Element.prototype.scrollIntoView = vi.fn()
+  const draft = {
+    input: '8.8.8.8', httpCount: 4, checkHostMode: 'ip_info',
+    checkHostNodes: 50, checkHostRegion: 'all', tool: 'check_host',
+  }
+  const pingRecord = {
+    id: 'old-ping', at: '2026-11-30T00:00:00Z', tool: 'Check-Host', target: 'Ping (ICMP) · 8.8.8.8',
+    source: 'Check-Host.net · API kiểm tra đa điểm', status: 'ok',
+    result: { mode: 'ping', modeLabel: 'Ping (ICMP)', nodes: [] },
+  }
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage: vi.fn(async () => ({})) },
+    tabs: { query: vi.fn(async () => []) },
+    storage: {
+      session: {
+        get: vi.fn(async () => ({ [draftKey]: draft, displayedRecord: pingRecord })),
+        set: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+      },
+      local: { get: vi.fn(async () => ({ history: [] })) },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  await showTools()
+
+  const ipInfo = [...document.querySelectorAll<HTMLButtonElement>('.check-host-mode-tabs button')]
+    .find(button => button.querySelector('strong')?.textContent === 'IP Info')!
+  expect(ipInfo.getAttribute('aria-selected')).toBe('true')
+  expect(document.body.textContent).not.toContain('Ping (ICMP) · 8.8.8.8')
+  expect(document.querySelector('.result')).toBeNull()
 })
 
 it('scrolls to the result when the user starts a check, not when the popup reopens', async () => {
@@ -158,7 +179,7 @@ it('scrolls to the result when the user starts a check, not when the popup reope
   await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1))
 })
 
-it('shows only browser tools and sends the selected DoH options', async () => {
+it('hides the legacy browser tools and makes Check-Host the primary tool', async () => {
   document.body.innerHTML = '<div id="root"></div>'
   Element.prototype.scrollIntoView = vi.fn()
   const draft = {
@@ -179,19 +200,21 @@ it('shows only browser tools and sends the selected DoH options', async () => {
   })
   await import('./main')
   await showTools()
-  const section = document.querySelector('.domain-tool-section')!
-  expect(section.textContent).toContain('DNS over HTTPS')
-  expect(section.textContent).toContain('HTTP Ping')
-  for (const removed of ['Ping', 'Traceroute', 'TCP Port', 'Quét Port', 'DNS Check', 'SSL / TLS']) {
-    expect([...section.querySelectorAll('.tool strong')].map((item) => item.textContent)).not.toContain(removed)
-  }
-  expect((document.querySelector('#doh-record-type') as HTMLSelectElement).value).toBe('AAAA')
-  expect((document.querySelector('#doh-resolver') as HTMLSelectElement).value).toBe('google')
+  const section = document.querySelector('.check-host-workspace')!
+  expect(section.textContent).toContain('Check-Host')
+  expect(section.textContent).not.toContain('DNS over HTTPS')
+  expect(section.textContent).not.toContain('HTTP Ping')
+  expect(section.textContent).not.toContain('Thông tin VM')
+  expect(section.textContent).not.toContain('IP Public')
+  expect(document.querySelector('#doh-record-type')).toBeNull()
+  expect(document.querySelector('#doh-resolver')).toBeNull()
+  expect([...section.querySelectorAll('[role="tab"] strong')].map(item => item.textContent))
+    .toEqual(['Ping', 'HTTP', 'TCP', 'UDP', 'Record', 'IP Info', 'Whois'])
   document.querySelector<HTMLButtonElement>('.inline-check')!.click()
   await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
     type: 'toolkit:start-job',
     request: expect.objectContaining({
-      tool: 'doh_lookup', input: 'example.com', dohRecordType: 'AAAA', dohResolver: 'google',
+      tool: 'check_host', input: 'example.com', checkHostMode: 'ping',
     }),
   })))
 })
@@ -256,7 +279,7 @@ it('does not show the popup transfer section on the Create computing tab', async
   expect(executeScript).not.toHaveBeenCalled()
 })
 
-it('retries a failed VM lookup using the currently active Portal tab', async () => {
+it('does not expose a failed legacy VM lookup in the Check-Host interface', async () => {
   document.body.innerHTML = '<div id="root"></div>'
   Element.prototype.scrollIntoView = vi.fn()
   const draft = {
@@ -284,19 +307,10 @@ it('retries a failed VM lookup using the currently active Portal tab', async () 
   })
   await import('./main')
   await showTools()
-  const retry = await vi.waitFor(() => {
-    const button = document.querySelector<HTMLButtonElement>('.retry-vm')
-    expect(button).not.toBeNull()
-    return button!
-  })
-  expect(retry.textContent).toContain('Thử lại')
-  expect(document.querySelector('.vm-tool-section')?.contains(retry.closest('.error'))).toBe(true)
-  retry.click()
-  await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-    type: 'toolkit:start-job',
-    request: expect.objectContaining({ tool: 'vm_info', tabId: 77 }),
-  })))
-  await vi.waitFor(() => expect(document.querySelector('.retry-vm')).toBeNull())
+  expect(document.querySelector('.vm-tool-section')).toBeNull()
+  expect(document.querySelector('.retry-vm')).toBeNull()
+  expect(document.querySelector('.error')).toBeNull()
+  expect(document.querySelector('.check-host-workspace')).not.toBeNull()
 })
 
 it('does not show VM retry for an unrelated failed check', async () => {
@@ -315,11 +329,11 @@ it('does not show VM retry for an unrelated failed check', async () => {
   })
   await import('./main')
   await showTools()
-  await vi.waitFor(() => expect(document.querySelector('.error')?.textContent).toContain('HTTP Ping thất bại'))
+  expect(document.querySelector('.error')).toBeNull()
   expect(document.querySelector('.retry-vm')).toBeNull()
 })
 
-it('opens a recent result inside the matching tool group', async () => {
+it('keeps legacy IP Public history hidden from the Check-Host tab', async () => {
   document.body.innerHTML = '<div id="root"></div>'
   Element.prototype.scrollIntoView = vi.fn()
   const record = {
@@ -337,15 +351,9 @@ it('opens a recent result inside the matching tool group', async () => {
   })
   await import('./main')
   await showTools()
-  const recent = await vi.waitFor(() => {
-    const button = document.querySelector<HTMLButtonElement>('.recent')
-    expect(button).not.toBeNull()
-    return button!
-  })
-  recent.click()
-  await vi.waitFor(() => expect(document.querySelector('.network-info-section .result')?.textContent).toContain('203.0.113.10'))
-  expect(document.querySelector('.domain-tool-section .result')).toBeNull()
-  expect(document.querySelector('.vm-tool-section .result')).toBeNull()
+  expect(document.querySelector('.recent')).toBeNull()
+  expect(document.querySelector('.network-info-section')).toBeNull()
+  expect(document.body.textContent).toContain('Chưa có lượt kiểm tra nào')
 })
 
 it('switches between the Tools and Authenticator feature tabs', async () => {
@@ -356,16 +364,27 @@ it('switches between the Tools and Authenticator feature tabs', async () => {
     source?: string
     enabled?: boolean
     tabId?: number
+    intervalSeconds?: number
   }) => {
     if (message.type === 'toolkit:get-monitor') {
       return {
-        monitorVersion: 14,
+        monitorVersion: 16,
         settings: { enabled: true, ticketEnabled: true, computingErrorEnabled: true, intervalSeconds: 300 },
         state: {},
       }
     }
     if (message.type === 'toolkit:save-monitor') {
       return { settings: message.settings, state: {}, reloaded: 1 }
+    }
+    if (message.type === 'toolkit:save-monitor-interval') {
+      return {
+        settings: {
+          enabled: false,
+          ticketEnabled: false,
+          computingErrorEnabled: false,
+          intervalSeconds: message.intervalSeconds,
+        },
+      }
     }
     if (message.type === 'toolkit:monitor-set-source-notification') {
       return { notified: false }
@@ -428,7 +447,7 @@ it('switches between the Tools and Authenticator feature tabs', async () => {
   await vi.waitFor(() => expect(document.querySelector('.password-tab-content .password-generator')).not.toBeNull())
   expect(document.querySelector('.main-content')).toBeNull()
   expect(document.querySelector('.auth-content')).toBeNull()
-  expect(document.querySelectorAll('.popup-tabs button')[1]?.textContent).toContain('Mật khẩu')
+  expect(passwordTab.getAttribute('aria-selected')).toBe('true')
 
   const monitorTab = [...document.querySelectorAll<HTMLButtonElement>('.popup-tabs button')]
     .find((button) => button.textContent?.includes('Theo dõi'))!
@@ -513,10 +532,16 @@ it('switches between the Tools and Authenticator feature tabs', async () => {
   setInput('5')
   document.querySelector<HTMLButtonElement>('.monitor-save')!.click()
   await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-    type: 'toolkit:save-monitor',
-    settings: expect.objectContaining({ intervalSeconds: 10 }),
+    type: 'toolkit:save-monitor-interval',
+    intervalSeconds: 10,
   })))
   expect(interval.value).toBe('10')
+  expect(document.querySelector('.monitor-master-switch.is-enabled')).toBeNull()
+  await vi.waitFor(() => expect(document.querySelector('.monitor-message')?.textContent)
+    .toContain('Đã lưu thời gian tự tải lại: 10 giây.'))
+  const settingsCardChildren = [...document.querySelector('.monitor-settings-card')!.children]
+  expect(settingsCardChildren.indexOf(document.querySelector('.monitor-message')!))
+    .toBeLessThan(settingsCardChildren.indexOf(document.querySelector('.monitor-actions')!))
 
   const increase = document.querySelector<HTMLButtonElement>('[aria-label="Tăng 5 giây"]')!
   const decrease = document.querySelector<HTMLButtonElement>('[aria-label="Giảm 5 giây"]')!
@@ -556,11 +581,11 @@ it('opens the Tools tab with text passed from the context menu', async () => {
   })
   expect(toolsTab.getAttribute('aria-selected')).toBe('true')
   expect(document.querySelector('.main-content')).not.toBeNull()
-  expect(document.querySelector<HTMLInputElement>('.domain-tool-section input')?.value).toBe('45.119.83.114')
-  expect(remove).toHaveBeenCalledWith('selectedTarget')
+  expect(document.querySelector<HTMLInputElement>('.check-host-workspace #target')?.value).toBe('45.119.83.114')
+  expect(remove).toHaveBeenCalledWith(['selectedTarget', 'selectedTool'])
 })
 
-it('shows HTTP Ping and DoH as independent browser tools with their own options', async () => {
+it('exposes Check-Host network modes, IP Info and Whois as mode buttons', async () => {
   document.body.innerHTML = '<div id="root"></div>'
   Element.prototype.scrollIntoView = vi.fn()
   const draft = {
@@ -589,32 +614,442 @@ it('shows HTTP Ping and DoH as independent browser tools with their own options'
   await import('./main')
   await showTools()
 
-  expect(document.querySelector<HTMLInputElement>('#target')?.placeholder).toBe('https://example.com/')
-  expect(document.querySelector<HTMLSelectElement>('#http-method')?.value).toBe('GET')
-  expect(document.querySelector<HTMLInputElement>('#http-count')?.value).toBe('3')
+  expect(document.querySelector('#http-method')).toBeNull()
+  expect(document.querySelector('#http-count')).toBeNull()
+  expect(document.querySelector('#doh-record-type')).toBeNull()
+  const modeButtons = [...document.querySelectorAll<HTMLButtonElement>('.check-host-mode-tabs button')]
+  expect(modeButtons.map(button => button.querySelector('strong')?.textContent))
+    .toEqual(['Ping', 'HTTP', 'TCP', 'UDP', 'Record', 'IP Info', 'Whois'])
+  expect(document.querySelector<HTMLInputElement>('#check-host-nodes')?.value).toBe('50')
+  expect(document.querySelector<HTMLButtonElement>('button[aria-label="Tăng số node"]')?.disabled).toBe(true)
+  const udp = modeButtons.find(button => button.querySelector('strong')?.textContent === 'UDP')!
+  udp.click()
+  await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>('#check-host-port')).not.toBeNull())
+  const recordMode = modeButtons.find(button => button.querySelector('strong')?.textContent === 'Record')!
+  recordMode.click()
+  const recordType = await vi.waitFor(() => {
+    const select = document.querySelector<HTMLSelectElement>('#check-host-record-type')
+    expect(select).not.toBeNull()
+    return select!
+  })
+  expect(recordType.value).toBe('A/AAAA')
+  expect([...recordType.options].map(option => option.value)).toEqual([
+    'ALL', 'A/AAAA', 'A', 'AAAA', 'NS', 'CNAME', 'SOA', 'MX', 'TXT', 'SRV', 'CAA', 'DNSKEY', 'SPF', 'ANY',
+  ])
+  expect(recordType.options[0].textContent).toBe('Tất cả bản ghi')
+  expect(document.querySelector<HTMLInputElement>('#target')?.placeholder).toContain('Tên miền')
+  expect(document.querySelector('#check-host-nodes')).toBeNull()
+  expect(document.querySelector('#check-host-region')).toBeNull()
+  const ipInfo = modeButtons.find(button => button.querySelector('strong')?.textContent === 'IP Info')!
+  ipInfo.click()
+  await vi.waitFor(() => expect(ipInfo.getAttribute('aria-selected')).toBe('true'))
+  expect(document.querySelector('#check-host-nodes')).toBeNull()
+  expect(document.querySelector<HTMLInputElement>('#target')?.placeholder).toContain('IPv4 hoặc IPv6')
+  const whois = modeButtons.find(button => button.querySelector('strong')?.textContent === 'Whois')!
+  whois.click()
+  await vi.waitFor(() => expect(whois.getAttribute('aria-selected')).toBe('true'))
+  expect(document.querySelector('#check-host-nodes')).toBeNull()
+  expect(document.querySelector<HTMLInputElement>('#target')?.placeholder).toContain('Tên miền')
+  const http = modeButtons.find(button => button.querySelector('strong')?.textContent === 'HTTP')!
+  http.click()
+  await vi.waitFor(() => expect(http.getAttribute('aria-selected')).toBe('true'))
+  expect(document.querySelector('#check-host-port')).toBeNull()
+  expect(document.querySelector<HTMLInputElement>('#target')?.placeholder).toContain('https://example.com/')
   document.querySelector<HTMLButtonElement>('.inline-check')!.click()
-  await vi.waitFor(() => expect(request).toHaveBeenCalledWith({ origins: ['https://example.com/*'] }))
   await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
     type: 'toolkit:start-job',
     request: expect.objectContaining({
-      tool: 'http_ping', input: 'https://example.com/path', httpCount: 3, httpMethod: 'GET',
+      tool: 'check_host', input: 'https://example.com/path', checkHostMode: 'http',
     }),
   })))
+  expect(request).not.toHaveBeenCalled()
+})
 
-  // Finish the mocked job so the UI permits selecting another tool.
-  const changed = (chrome.storage.onChanged.addListener as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]
-  changed?.({
-    [jobKey]: { newValue: { id: 'browser-job', tool: 'http_ping', status: 'done', progress: [] } },
-  }, 'session')
-  await vi.waitFor(() => expect([...document.querySelectorAll<HTMLButtonElement>('.tool')]
-    .find((button) => button.textContent?.includes('DNS over HTTPS'))?.disabled).toBe(false))
-  const doh = [...document.querySelectorAll<HTMLButtonElement>('.tool')]
-    .find((button) => button.textContent?.includes('DNS over HTTPS'))!
-  doh.click()
-  await vi.waitFor(() => expect(document.querySelector('#doh-record-type')).not.toBeNull())
-  expect(document.querySelector<HTMLSelectElement>('#doh-record-type')?.value).toBe('CAA')
-  expect(document.querySelector<HTMLSelectElement>('#doh-resolver')?.value).toBe('quad9')
-  expect(document.querySelector('.domain-tool-section')?.textContent).toContain('không đại diện DNS hệ điều hành')
+it('renders the tool buttons in the order saved in Settings', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  const toolOrder = ['whois', 'ip_info', 'dns', 'udp', 'tcp', 'http', 'ping']
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage: vi.fn(async (message: { type: string }) =>
+      message.type === 'toolkit:get-job' ? {} : {}) },
+    tabs: { query: vi.fn(async () => []) },
+    storage: {
+      session: {
+        get: vi.fn(async () => ({})),
+        set: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+      },
+      local: {
+        get: vi.fn(async (key: string) => key === 'settings'
+          ? { settings: {
+              timeoutMs: 3000, saveHistory: true, theme: 'light', portalToolsEnabled: true,
+              ipGeolocationApiKey: '', toolOrder,
+            } }
+          : { history: [] }),
+      },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  await showTools()
+  expect([...document.querySelectorAll('.check-host-mode-tabs button strong')]
+    .map(item => item.textContent))
+    .toEqual(['Whois', 'IP Info', 'Record', 'UDP', 'TCP', 'HTTP', 'Ping'])
+})
+
+it('sends the selected domain record type to the background job', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  Element.prototype.scrollIntoView = vi.fn()
+  const draft = {
+    input: 'example.com',
+    httpCount: 4,
+    checkHostMode: 'dns',
+    checkHostRecordType: 'MX',
+    checkHostNodes: 5,
+    checkHostRegion: 'asia',
+    tool: 'check_host',
+  }
+  const sendMessage = vi.fn(async (message: { type: string }) =>
+    message.type === 'toolkit:get-job'
+      ? {}
+      : { job: { id: 'record-job', tool: 'check_host', protocol: 4, status: 'running', progress: [] } })
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage },
+    tabs: { query: vi.fn(async () => []) },
+    storage: {
+      session: {
+        get: vi.fn(async () => ({ [draftKey]: draft })),
+        set: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+      },
+      local: { get: vi.fn(async () => ({ history: [] })) },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  await showTools()
+
+  expect(document.querySelector<HTMLSelectElement>('#check-host-record-type')?.value).toBe('MX')
+  document.querySelector<HTMLButtonElement>('.inline-check')!.click()
+  await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'toolkit:start-job',
+    request: expect.objectContaining({
+      tool: 'check_host',
+      input: 'example.com',
+      checkHostMode: 'dns',
+      checkHostRecordType: 'MX',
+    }),
+  })))
+  const startRequest = sendMessage.mock.calls
+    .map(([message]) => message as { type: string; request?: Record<string, unknown> })
+    .find(message => message.type === 'toolkit:start-job')?.request
+  expect(startRequest).not.toHaveProperty('checkHostNodes')
+  expect(startRequest).not.toHaveProperty('checkHostRegion')
+})
+
+it('runs Check-Host with the selected API mode, node count and region', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  Element.prototype.scrollIntoView = vi.fn()
+  const draft = {
+    input: 'example.com:443',
+    httpCount: 4,
+    checkHostMode: 'tcp',
+    checkHostNodes: 7,
+    checkHostRegion: 'asia',
+    tool: 'check_host',
+  }
+  const sendMessage = vi.fn(async (message: { type: string }) =>
+    message.type === 'toolkit:get-job' ? {} :
+      {
+        job: {
+          id: 'check-host-job',
+          tool: 'check_host',
+          protocol: 4,
+          status: 'running',
+          progress: [{
+            text: 'Đang chờ kết quả: còn 1/1 node...',
+            completed: 0,
+            total: 1,
+            checkHostResult: {
+              mode: 'tcp',
+              nodes: [{
+                id: 'sg1.node.check-host.net',
+                countryCode: 'sg',
+                country: 'Singapore',
+                city: 'Singapore',
+                ip: '203.0.113.2',
+                asn: 'AS64501',
+                state: 'pending',
+                message: 'Đang chờ kết quả',
+              }],
+            },
+          }],
+        },
+      })
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage },
+    tabs: { query: vi.fn(async () => []) },
+    storage: {
+      session: {
+        get: vi.fn(async () => ({ [draftKey]: draft })),
+        set: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+      },
+      local: { get: vi.fn(async () => ({ history: [] })) },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  await showTools()
+
+  const tcpMode = [...document.querySelectorAll<HTMLButtonElement>('.check-host-mode-tabs button')]
+    .find(button => button.querySelector('strong')?.textContent === 'TCP')
+  expect(tcpMode?.getAttribute('aria-selected')).toBe('true')
+  expect(document.querySelector<HTMLInputElement>('#check-host-nodes')?.value).toBe('7')
+  expect(document.querySelector<HTMLSelectElement>('#check-host-region')?.value).toBe('asia')
+  expect(document.querySelector<HTMLInputElement>('#target')?.value).toBe('example.com')
+  const port = document.querySelector<HTMLInputElement>('#check-host-port')!
+  expect(port.value).toBe('443')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(port, '8443')
+  port.dispatchEvent(new Event('input', { bubbles: true }))
+  expect(document.querySelector<HTMLInputElement>('#target')?.placeholder).toContain('Domain hoặc IP')
+  document.querySelector<HTMLButtonElement>('.inline-check')!.click()
+  await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'toolkit:start-job',
+    request: expect.objectContaining({
+      tool: 'check_host',
+      input: 'example.com:8443',
+      checkHostMode: 'tcp',
+      checkHostNodes: 7,
+      checkHostRegion: 'asia',
+    }),
+  })))
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Singapore'))
+  expect(document.body.textContent).toContain('Đang kiểm tra từ các node Check‑Host')
+  expect(document.body.textContent).toContain('Đang chờ kết quả')
+  expect(document.querySelector('.live-output')).toBeNull()
+})
+
+it('runs IP Info and links to API key settings when the key is missing', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  Element.prototype.scrollIntoView = vi.fn()
+  const draft = {
+    input: '8.8.8.8',
+    httpCount: 4,
+    checkHostMode: 'ip_info',
+    checkHostNodes: 50,
+    checkHostRegion: 'all',
+    tool: 'check_host',
+  }
+  const sendMessage = vi.fn(async (message: { type: string }) =>
+    message.type === 'toolkit:get-job'
+      ? {}
+      : { error: 'Chưa cấu hình IPGeolocation.io API key trong Cài đặt' })
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage },
+    tabs: { query: vi.fn(async () => []) },
+    storage: {
+      session: {
+        get: vi.fn(async () => ({ [draftKey]: draft })),
+        set: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+      },
+      local: { get: vi.fn(async () => ({ history: [] })) },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  await showTools()
+
+  expect(document.querySelector<HTMLInputElement>('#target')?.value).toBe('8.8.8.8')
+  expect(document.querySelector('#check-host-nodes')).toBeNull()
+  document.querySelector<HTMLButtonElement>('.inline-check')!.click()
+  await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'toolkit:start-job',
+    request: expect.objectContaining({
+      tool: 'check_host',
+      input: '8.8.8.8',
+      checkHostMode: 'ip_info',
+    }),
+  })))
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Chưa cấu hình IPGeolocation.io API key'))
+  expect(document.querySelector<HTMLAnchorElement>('a[href="options.html#preferences"]')).not.toBeNull()
+})
+
+it('offers to reload when the Check-Host popup is newer than its background worker', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  Element.prototype.scrollIntoView = vi.fn()
+  const reload = vi.fn()
+  const draft = {
+    input: 'example.com',
+    httpCount: 4,
+    checkHostMode: 'ping',
+    checkHostNodes: 5,
+    checkHostRegion: 'all',
+    tool: 'check_host',
+  }
+  const sendMessage = vi.fn(async (message: { type: string }) =>
+    message.type === 'toolkit:get-job'
+      ? {}
+      : { error: 'Công cụ không được hỗ trợ trong chế độ Browser-only.' })
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage, reload },
+    tabs: { query: vi.fn(async () => []) },
+    storage: {
+      session: {
+        get: vi.fn(async () => ({ [draftKey]: draft })),
+        set: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+      },
+      local: { get: vi.fn(async () => ({ history: [] })) },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  await showTools()
+  document.querySelector<HTMLButtonElement>('.inline-check')!.click()
+
+  const reloadButton = await vi.waitFor(() => {
+    expect(document.querySelector('.error')?.textContent).toContain('Background của extension vẫn đang chạy phiên bản cũ')
+    const button = [...document.querySelectorAll<HTMLButtonElement>('.error button')]
+      .find(item => item.textContent?.includes('Tải lại extension'))
+    expect(button).toBeDefined()
+    return button!
+  })
+  reloadButton.click()
+  expect(reload).toHaveBeenCalledTimes(1)
+})
+
+it('runs WHOIS for a domain from the shared tool bar and requests the API host permission', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  Element.prototype.scrollIntoView = vi.fn()
+  const draft = {
+    input: '', httpCount: 4, tool: 'whois', whoisInput: ' Example.COM. ',
+  }
+  const sendMessage = vi.fn(async (message: { type: string }) =>
+    message.type === 'toolkit:get-job'
+      ? {}
+      : { job: { id: 'whois-job', tool: 'whois', status: 'running', progress: [] } })
+  const contains = vi.fn(async () => true)
+  const request = vi.fn(async () => true)
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage },
+    tabs: { query: vi.fn(async () => []) },
+    permissions: { contains, request },
+    storage: {
+      session: {
+        get: vi.fn(async () => ({ [draftKey]: draft })),
+        set: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+      },
+      local: { get: vi.fn(async () => ({ history: [] })) },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  await showTools()
+
+  const whoisTab = [...document.querySelectorAll<HTMLButtonElement>('.check-host-mode-tabs button')]
+    .find(button => button.querySelector('strong')?.textContent === 'Whois')!
+  expect(whoisTab.getAttribute('aria-selected')).toBe('true')
+  expect(document.querySelector<HTMLInputElement>('#target')?.value).toBe(' Example.COM. ')
+  expect(document.querySelector<HTMLInputElement>('#target')?.placeholder).toContain('Tên miền')
+  expect(document.querySelector('#check-host-nodes')).toBeNull()
+  document.querySelector<HTMLButtonElement>('.check-host-workspace .inline-check')!.click()
+  const expectedOrigin = new URL(whoisApiEndpoint()).origin + '/*'
+  await vi.waitFor(() => expect(contains).toHaveBeenCalledWith({ origins: [expectedOrigin] }))
+  expect(request).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'toolkit:start-job',
+    request: expect.objectContaining({ tool: 'whois', input: 'example.com' }),
+  })))
+})
+
+it('links to Settings instead of prompting for host access inside the popup', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  Element.prototype.scrollIntoView = vi.fn()
+  const draft = {
+    input: '', httpCount: 4, tool: 'whois', whoisInput: 'example.com',
+  }
+  const sendMessage = vi.fn(async (message: { type: string }) =>
+    message.type === 'toolkit:get-job' ? {} : { job: { id: 'whois-job', tool: 'whois', status: 'running', progress: [] } })
+  const request = vi.fn(async () => true)
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage },
+    tabs: { query: vi.fn(async () => []) },
+    permissions: { contains: vi.fn(async () => false), request },
+    storage: {
+      session: {
+        get: vi.fn(async () => ({ [draftKey]: draft })),
+        set: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+      },
+      local: { get: vi.fn(async () => ({ history: [] })) },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  await showTools()
+  document.querySelector<HTMLButtonElement>('.check-host-workspace .inline-check')!.click()
+
+  await vi.waitFor(() => expect(document.querySelector('.error')?.textContent)
+    .toContain('Chưa cấp quyền truy cập host'))
+  expect(document.querySelector<HTMLAnchorElement>('a[href="options.html#portal-access"]')).not.toBeNull()
+  expect(request).not.toHaveBeenCalled()
+  expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'toolkit:start-job' }))
+})
+
+it('refuses to show a Check-Host result when the background worker is too old for IP Info', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  Element.prototype.scrollIntoView = vi.fn()
+  const draft = {
+    input: '8.8.8.8',
+    httpCount: 4,
+    checkHostMode: 'ip_info',
+    checkHostNodes: 50,
+    checkHostRegion: 'all',
+    tool: 'check_host',
+  }
+  // An old background ignores checkHostMode and returns a job without the protocol marker.
+  const sendMessage = vi.fn(async (message: { type: string }) =>
+    message.type === 'toolkit:get-job'
+      ? {}
+      : { job: { id: 'old-worker', tool: 'check_host', status: 'running', progress: [] } })
+  let onChanged: ((changes: Record<string, unknown>, area: string) => void) | undefined
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage, reload: vi.fn() },
+    tabs: { query: vi.fn(async () => []) },
+    storage: {
+      session: {
+        get: vi.fn(async () => ({ [draftKey]: draft })),
+        set: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+      },
+      local: { get: vi.fn(async () => ({ history: [] })) },
+      onChanged: {
+        addListener: (listener: typeof onChanged) => { onChanged = listener },
+        removeListener: vi.fn(),
+      },
+    },
+  })
+  await import('./main')
+  await showTools()
+  document.querySelector<HTMLButtonElement>('.inline-check')!.click()
+
+  await vi.waitFor(() => expect(document.querySelector('.error')?.textContent)
+    .toContain('Background của extension vẫn đang chạy phiên bản cũ'))
+  expect(document.querySelector('.error')?.textContent).toContain('Tải lại extension')
+
+  // The stale worker still finishes its ICMP job; its result must not replace the error.
+  onChanged?.({ [jobKey]: { newValue: {
+    id: 'old-worker', tool: 'check_host', status: 'done', progress: [],
+    record: {
+      id: 'old-record', at: '2026-11-30T00:00:00Z', tool: 'Check-Host',
+      target: 'Ping (ICMP) · 8.8.8.8', source: 'Check-Host.net · API kiểm tra đa điểm',
+      status: 'ok', result: { mode: 'ping', modeLabel: 'Ping (ICMP)', nodes: [] },
+    },
+  } } }, 'session')
+  expect(document.querySelector('.result')).toBeNull()
+  expect(document.body.textContent).not.toContain('Ping (ICMP)')
 })
 
 it('shows Tag Element as a separate tab and copies a complete contact group', async () => {

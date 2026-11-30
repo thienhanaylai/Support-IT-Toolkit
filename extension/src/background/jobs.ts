@@ -1,5 +1,6 @@
 import { isTool, runCheck } from '../services/checks'
-import { jobKey, type CheckJob, type CheckRequest } from '../services/work'
+import { checkHostMaxNodes } from '../services/network/check-host'
+import { jobKey, type CheckJob, type CheckRequest, checkHostProtocol } from '../services/work'
 
 let activeJob: string | null = null
 
@@ -21,7 +22,9 @@ async function startJob(request: CheckRequest): Promise<CheckJob> {
   if (activeJob) throw new Error('Đang có kiểm tra khác chạy. Hãy đợi kết quả.')
   await currentJob()
   if (activeJob) throw new Error('Đang có kiểm tra khác chạy. Hãy đợi kết quả.')
-  const job: CheckJob = { id: crypto.randomUUID(), tool: request.tool, status: 'running', progress: [] }
+  const job: CheckJob = {
+    id: crypto.randomUUID(), tool: request.tool, protocol: checkHostProtocol, status: 'running', progress: [],
+  }
   activeJob = job.id
   try {
     await chrome.storage.session.set({ [jobKey]: job })
@@ -47,6 +50,9 @@ async function execute(job: CheckJob, request: CheckRequest): Promise<void> {
         write()
       }, request.tabId, request.httpMethod ?? 'HEAD',
       request.dohRecordType ?? 'AUTO', request.dohResolver ?? 'cloudflare',
+      undefined,
+      request.checkHostMode ?? 'ping', request.checkHostNodes ?? checkHostMaxNodes, request.checkHostRegion ?? 'all',
+      request.checkHostRecordType ?? 'A/AAAA',
     )
     job.status = 'done'
     job.record = record

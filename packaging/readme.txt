@@ -12,9 +12,10 @@ Cấu trúc gói:
 
 Đây là bản Browser-only. Không cần cài Windows Local Agent, không đăng ký
 Native Messaging và không chạy chương trình mạng riêng trên máy người dùng.
-Các công cụ mạng gồm IP Public, HTTP Ping và DNS over HTTPS. HTTP Ping có thể
-xin quyền truy cập origin do người dùng nhập; IP Public dùng ifconfig.me và
-DoH dùng Cloudflare, Google hoặc Quad9.
+Các công cụ mạng gồm Ping, HTTP, TCP, UDP, DNS Record, IP Info và Whois.
+Ping/HTTP/TCP/UDP dùng Check-Host.net; Record dùng Check-Host.cc; IP Info
+dùng IPGeolocation.io với API key do người dùng tự cấu hình và lưu cục bộ.
+Quyền HTTP/HTTPS và Portal chỉ được dùng sau khi người dùng chủ động cấp.
 
 Gói ZIP không chứa API key hay dữ liệu lịch sử/Portal của người dùng.
 

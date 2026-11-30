@@ -45,7 +45,7 @@ export function PortalMonitor() {
       .then((response: MonitorResponse) => {
         if (!mounted) return;
         if (response?.error) throw new Error(response.error);
-        if (response?.monitorVersion !== 14) {
+        if (response?.monitorVersion !== 16) {
           throw new Error("Background chưa được cập nhật. Hãy vào edge://extensions, bấm Reload rồi mở lại extension.");
         }
         const loadedSettings = normalizePortalMonitorSettings(response?.settings);
@@ -144,29 +144,21 @@ export function PortalMonitor() {
     setError("");
     setMessage("");
     try {
-      const nextSettings = settingsForSave(settings.ticketEnabled || settings.computingErrorEnabled);
+      const entered = Number(intervalInput);
+      const intervalSeconds = Math.max(10, Number.isFinite(entered) ? Math.round(entered) : 10);
+      setIntervalInput(String(intervalSeconds));
       const response = (await chrome.runtime.sendMessage({
-        type: "toolkit:save-monitor",
-        settings: nextSettings,
-        openMissingTabs: true,
+        type: "toolkit:save-monitor-interval",
+        intervalSeconds,
       })) as MonitorResponse;
       if (response?.error) throw new Error(response.error);
-      const savedSettings = response?.settings ? normalizePortalMonitorSettings(response.settings) : nextSettings;
+      const savedSettings = response?.settings
+        ? normalizePortalMonitorSettings(response.settings)
+        : { ...settings, intervalSeconds };
       setSettings(savedSettings);
       setIntervalInput(String(savedSettings.intervalSeconds));
-      if (response?.state) setState(normalizePortalMonitorState(response.state));
-      if (savedSettings.enabled && (response.reloaded || response.opened)) {
-        startCountdownForSettings(savedSettings);
-      } else if (!savedSettings.enabled) clearCountdown();
-      setMessage(
-        savedSettings.enabled
-          ? response.opened
-            ? `Đã mở ${response.opened} tab Portal được chọn để bắt đầu theo dõi.`
-            : response.reloaded
-              ? `Đã lưu và đang tải lại ${response.reloaded} tab Portal để tạo mốc theo dõi.`
-              : "Đã lưu nhưng không tìm thấy tab Portal phù hợp đang mở."
-          : "Đã tắt theo dõi tự động.",
-      );
+      if (savedSettings.enabled) startCountdownForSettings(savedSettings);
+      setMessage(`Đã lưu thời gian tự tải lại: ${savedSettings.intervalSeconds} giây.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -646,19 +638,6 @@ export function PortalMonitor() {
             <small>giây</small>
           </span>
         </label>
-        <div className="monitor-actions">
-          <button type="button" className="monitor-refresh" disabled={busy} onClick={() => void refreshNow()}>
-            <RefreshCw size={15} /> Kiểm tra ngay
-          </button>
-          <button
-            type="button"
-            className="monitor-save"
-            disabled={busy || (settings.enabled && !settings.ticketEnabled && !settings.computingErrorEnabled)}
-            onClick={() => void save()}
-          >
-            <Save size={15} /> Lưu theo dõi
-          </button>
-        </div>
         {message && (
           <p className="monitor-message" role="status">
             {message}
@@ -669,6 +648,19 @@ export function PortalMonitor() {
             {error}
           </p>
         )}
+        <div className="monitor-actions">
+          <button type="button" className="monitor-refresh" disabled={busy} onClick={() => void refreshNow()}>
+            <RefreshCw size={15} /> Kiểm tra ngay
+          </button>
+          <button
+            type="button"
+            className="monitor-save"
+            disabled={busy}
+            onClick={() => void save()}
+          >
+            <Save size={15} /> Lưu thời gian
+          </button>
+        </div>
       </section>
 
       <section className="monitor-recent" aria-labelledby="monitor-recent-title">

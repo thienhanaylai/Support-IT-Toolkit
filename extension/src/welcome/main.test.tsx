@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
+import { defaultToolOrder } from '../services/toolOrder'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); document.body.innerHTML = '' })
 
@@ -24,14 +25,16 @@ it('offers one-time Portal access without Agent installation instructions', asyn
   await vi.waitFor(() => expect(document.body.textContent).toContain('Bản Browser-only'))
   const grant = await vi.waitFor(() => {
     const button = [...document.querySelectorAll<HTMLButtonElement>('button')]
-      .find((item) => item.textContent === 'Cấp quyền Portal')
+      .find((item) => item.textContent === 'Cấp tất cả quyền')
     expect(button).not.toBeNull()
     expect(button?.disabled).toBe(false)
     return button!
   })
   grant.click()
-  await vi.waitFor(() => expect(request).toHaveBeenCalledWith({ origins: ['https://portal.longvan.vn/*'] }))
-  await vi.waitFor(() => expect(document.body.textContent).toContain('Đã cấp quyền Portal'))
+  await vi.waitFor(() => expect(request).toHaveBeenCalledWith({
+    origins: ['https://portal.longvan.vn/*', 'http://*/*', 'https://*/*'],
+  }))
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Đã cấp đủ quyền'))
   expect(document.querySelector('#extension-id')).toBeNull()
   expect(document.querySelectorAll('a[href*="Agent"]')).toHaveLength(0)
   expect(document.body.textContent).toContain('không cần Local Agent')
@@ -45,5 +48,6 @@ it('offers one-time Portal access without Agent installation instructions', asyn
   expect(dark.getAttribute('aria-checked')).toBe('true')
   expect(set).toHaveBeenCalledWith({ settings: {
     timeoutMs: 3000, saveHistory: true, theme: 'dark', portalToolsEnabled: true,
+    ipGeolocationApiKey: '', toolOrder: defaultToolOrder,
   } })
 })

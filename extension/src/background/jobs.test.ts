@@ -14,7 +14,7 @@ const request: CheckRequest = {
 let receive: (message: unknown, sender: unknown, respond: (value: unknown) => void) => boolean
 let stored: Record<string, unknown>
 
-function send(message: unknown): Promise<{ job?: { status: string; progress: { text: string }[]; record?: unknown }; error?: string }> {
+function send(message: unknown): Promise<{ job?: { protocol?: number; status: string; progress: { text: string }[]; record?: unknown }; error?: string }> {
   return new Promise((resolve) => {
     receive(message, {}, (value) => resolve(value as Awaited<ReturnType<typeof send>>))
   })
@@ -46,6 +46,7 @@ describe('checks survive closing the popup', () => {
     const { registerJobs } = await import('./jobs')
     registerJobs()
     expect((await send({ type: 'toolkit:start-job', request })).job?.status).toBe('running')
+    expect((await send({ type: 'toolkit:get-job' })).job?.protocol).toBe(4)
     await vi.waitFor(() => expect((stored.currentCheck as { progress: unknown[] }).progress).toHaveLength(1))
     expect((await send({ type: 'toolkit:get-job' })).job?.progress[0]?.text).toBe('Đang gửi yêu cầu 1/2')
     const record = { id: 'check-1', tool: 'HTTP Ping', result: { success: true } }
