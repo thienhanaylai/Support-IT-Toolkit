@@ -1,26 +1,21 @@
-# IT Support Toolkit v0.3.1 — Tự động điền Portal theo từng nhóm
+# IT Support Toolkit v0.3.2 — Giới hạn phạm vi can thiệp Portal
 
 **Tải về:** dùng `ITSupportToolkit-Windows.exe` để cài hoặc cập nhật bằng một file, hoặc giải nén `ITSupportToolkit-Windows.zip` rồi chạy `Install.cmd`.
 
 Gói `ITSupportToolkit-Edge-Store.zip` dùng để cập nhật Microsoft Edge Add-ons và được đính kèm trong GitHub Release này.
 
-## Thay đổi từ v0.3.0
+## Thay đổi từ v0.3.1
 
-- **Template / OS không còn tự động điền mặc định.** Khi Template hiện tại khác cấu hình đã sao chép, extension chỉ cảnh báo và giữ nguyên lựa chọn trên Portal.
-- **Khu vực luôn chỉ đối chiếu**, không tự chọn hoặc thay đổi giá trị.
-- Thêm mục **Tự động điền khi dán cấu hình VM** trong Cài đặt → Tùy chọn với công tắc riêng cho:
-  - Template / OS
-  - Tên VM
-  - CPU / RAM / Internet
-  - Disk
-  - Cấu hình triển khai (reservation, Disk pool)
-  - Hình thức Clone: Full
-- Các tùy chọn tự động điền được lưu vào cài đặt và đi kèm khi export/import cấu hình.
+- Loại trừ hoàn toàn trang lỗi `/crm/error.xhtml` khỏi content script Portal.
+- Thêm kiểm tra dừng sớm với mọi đường dẫn `*/error.xhtml` trong `portal.js`.
+- Khi reload extension, đăng ký content script cũ tự cập nhật sang danh sách loại trừ mới.
+- Giữ nguyên phạm vi tính năng: đọc DOM và thêm nút hỗ trợ; không đọc cookie/mật khẩu, không gọi API nội bộ và không chèn jQuery vào Portal.
+- Lỗi `$ is not defined` trong `ripple.js` của Portal không do extension gây ra; extension chạy trong isolated world và không còn chạy trên trang lỗi.
 - Giữ kiến trúc Browser-only; extension không tự nhấn Lưu, Tạo VM hoặc Deploy.
 
 ## Xác nhận đóng gói
 
-- Manifest trong các gói là phiên bản **0.3.1**, Manifest V3 và không có `nativeMessaging`.
+- Manifest trong các gói là phiên bản **0.3.2**, Manifest V3 và không có `nativeMessaging`.
 - Gói Edge Add-ons có `manifest.json` nằm ngay ở gốc ZIP, không chứa installer, mã nguồn hoặc Agent.
 - Bộ cài Windows dùng launcher Go thuần, có kiểm tra `--verify`, cài mới và cập nhật đè.
 - Bộ test **227/227** và production build đã đạt trước khi phát hành.

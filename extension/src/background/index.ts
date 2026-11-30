@@ -27,6 +27,9 @@ registerPortalMonitor();
 
 const portalScriptId = "longvan-portal-tools";
 const portalMatches = [portalOriginPattern];
+// Portal renders its own crash page at /crm/error.xhtml. Never inject there:
+// the page already reports its own script errors and has no toolkit UI to attach.
+const portalExcludedMatches = ["https://portal.longvan.vn/crm/error.xhtml*"];
 const portalCreateMatches = [
   "https://portal.longvan.vn/computing-manager/manager/computing/computing_create.xhtml*",
   "https://portal.longvan.vn/computing-manager/manager/computing/computing_create_plus.xhtml*",
@@ -82,15 +85,19 @@ async function syncPortalContentScript(): Promise<void> {
     chrome.scripting.getRegisteredContentScripts({ ids: [portalScriptId] }),
   ]);
   const currentMatches = registered[0]?.matches ?? [];
+  const currentExcludes = registered[0]?.excludeMatches ?? [];
   const registrationOutdated =
     registered.length > 0 &&
-    (currentMatches.length !== portalMatches.length || portalMatches.some(match => !currentMatches.includes(match)));
+    (currentMatches.length !== portalMatches.length || portalMatches.some(match => !currentMatches.includes(match)) ||
+      currentExcludes.length !== portalExcludedMatches.length ||
+      portalExcludedMatches.some(match => !currentExcludes.includes(match)));
   if (allowed && (!registered.length || registrationOutdated)) {
     if (registered.length) await chrome.scripting.unregisterContentScripts({ ids: [portalScriptId] });
     await chrome.scripting.registerContentScripts([
       {
         id: portalScriptId,
         matches: portalMatches,
+        excludeMatches: portalExcludedMatches,
         js: ["portal.js"],
         css: ["portal.css"],
         runAt: "document_idle",

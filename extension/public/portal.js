@@ -6,6 +6,8 @@
   const ticketListPath = '/crm/pages/ticket/index.xhtml'
   const computingListPath = '/computing-manager/manager/computing/computing.xhtml'
   if (location.origin !== 'https://portal.longvan.vn') return
+  // Defense in depth: error pages are Portal's own and must stay untouched.
+  if (location.pathname.endsWith('/error.xhtml')) return
 
   const state = {
     busy: false, text: '', kind: '', config: null,

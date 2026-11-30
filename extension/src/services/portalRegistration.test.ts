@@ -33,6 +33,7 @@ it('registers Portal content scripts only after optional access is granted', asy
   await vi.waitFor(() => expect(mock.registerContentScripts).toHaveBeenCalledWith([expect.objectContaining({
     id: 'longvan-portal-tools', js: ['portal.js'], css: ['portal.css'],
     matches: ['https://portal.longvan.vn/*'],
+    excludeMatches: ['https://portal.longvan.vn/crm/error.xhtml*'],
   })]))
   expect(mock.unregisterContentScripts).not.toHaveBeenCalled()
 })

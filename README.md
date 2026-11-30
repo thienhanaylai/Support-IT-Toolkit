@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.1"><img src="https://img.shields.io/badge/version-0.3.1-1565c0" alt="Version 0.3.1"></a>
+  <a href="https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.2"><img src="https://img.shields.io/badge/version-0.3.2-1565c0" alt="Version 0.3.2"></a>
   <img src="https://img.shields.io/badge/Manifest-V3-00a86b" alt="Manifest V3">
   <img src="https://img.shields.io/badge/runtime-Browser--only-0b3a67" alt="Browser-only">
   <img src="https://img.shields.io/badge/tests-227%20passed-f2b705" alt="227 tests passed">
@@ -36,16 +36,16 @@ Extension chạy hoàn toàn trong trình duyệt, không cần Native Agent, ba
 
 Tải bản mới nhất tại:
 
-**[GitHub Releases — IT Support Toolkit v0.3.1](https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.1)**
+**[GitHub Releases — IT Support Toolkit v0.3.2](https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.2)**
 
 | Gói | Mục đích |
 |---|---|
-| `ITSupportToolkit-Windows.exe` | Cài/cập nhật bằng một file trên Windows (bản 0.3.1). |
-| `ITSupportToolkit-Windows.zip` | Bộ cài có mã script đọc được (bản 0.3.1). |
-| `ITSupportToolkit-Edge-Store.zip` | Gói riêng để nộp/cập nhật Microsoft Edge Add-ons (bản 0.3.1). |
+| `ITSupportToolkit-Windows.exe` | Cài/cập nhật bằng một file trên Windows (bản 0.3.2). |
+| `ITSupportToolkit-Windows.zip` | Bộ cài có mã script đọc được (bản 0.3.2). |
+| `ITSupportToolkit-Edge-Store.zip` | Gói riêng để nộp/cập nhật Microsoft Edge Add-ons (bản 0.3.2). |
 
 > [!NOTE]
-> Bản **0.3.1** phát hành đồng thời bộ cài Windows và gói Edge Add-ons. Gói Edge Add-ons đã sẵn sàng để nộp lên Partner Center.
+> Bản **0.3.2** phát hành đồng thời bộ cài Windows và gói Edge Add-ons. Gói Edge Add-ons đã sẵn sàng để nộp lên Partner Center.
 
 > [!NOTE]
 > EXE chỉ chép extension production vào `%LOCALAPPDATA%\ITSupportToolkit\extension`. Nó không gọi PowerShell/CMD, không chạy script tạm, không dùng UI Automation và không tải mã thực thi từ Internet.
@@ -70,7 +70,7 @@ Các công cụ native cũ chạy từ máy người dùng như Traceroute, qué
 
 ### Hỗ trợ Portal Long Vân
 
-Quyền truy cập `https://portal.longvan.vn/*` là quyền tùy chọn, chỉ được yêu cầu sau khi người dùng chủ động cấp.
+Quyền truy cập `https://portal.longvan.vn/*` là quyền tùy chọn, chỉ được yêu cầu sau khi người dùng chủ động cấp. Content script chạy trong isolated world, không chèn jQuery hay script vào trang, không đọc cookie/mật khẩu và không chạy trên trang lỗi `/crm/error.xhtml` của Portal.
 
 | Khu vực | Chức năng |
 |---|---|
