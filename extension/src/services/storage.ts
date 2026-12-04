@@ -3,6 +3,11 @@ import {
   normalizePortalAutofillOptions,
   type PortalAutofillOptions,
 } from './portalAutofill'
+import {
+  defaultPortalTabGroupOptions,
+  normalizePortalTabGroupOptions,
+  type PortalTabGroupOptions,
+} from './portalTabGroup'
 import { defaultToolOrder, normalizeToolOrder, type ToolButtonId } from './toolOrder'
 
 export type CheckRecord = {
@@ -23,6 +28,7 @@ export type Settings = {
   ipGeolocationApiKey: string
   toolOrder: ToolButtonId[]
   portalAutofill: PortalAutofillOptions
+  portalTabGroup: PortalTabGroupOptions
 }
 export const maxHistoryRecords = 50
 export const defaultSettings: Settings = {
@@ -33,6 +39,7 @@ export const defaultSettings: Settings = {
   ipGeolocationApiKey: '',
   toolOrder: defaultToolOrder,
   portalAutofill: defaultPortalAutofillOptions,
+  portalTabGroup: defaultPortalTabGroupOptions,
 }
 
 export function applyTheme(theme: Theme): void {
@@ -67,6 +74,7 @@ export async function getSettings(): Promise<Settings> {
       : '',
     toolOrder: normalizeToolOrder(saved?.toolOrder),
     portalAutofill: normalizePortalAutofillOptions(saved?.portalAutofill),
+    portalTabGroup: normalizePortalTabGroupOptions(saved?.portalTabGroup),
   }
 }
 

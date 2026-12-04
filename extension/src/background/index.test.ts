@@ -209,6 +209,7 @@ describe('context menu popup', () => {
       portalAutofill: {
         template: false, vmName: true, resources: true, disk: true, deployment: true, cloneFull: true,
       },
+      portalTabGroup: { enabled: true, collapsed: false },
     } })
     expect(query).toHaveBeenCalledWith({ url: ['https://portal.longvan.vn/*'] })
     expect(sendMessage).toHaveBeenCalledWith(31, {

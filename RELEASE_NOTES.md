@@ -1,24 +1,28 @@
-# IT Support Toolkit v0.3.2 — Giới hạn phạm vi can thiệp Portal
+# IT Support Toolkit v0.3.3.1 — Theo dõi, Record và nhóm tab Portal
 
 **Tải về:** dùng `ITSupportToolkit-Windows.exe` để cài hoặc cập nhật bằng một file, hoặc giải nén `ITSupportToolkit-Windows.zip` rồi chạy `Install.cmd`.
 
 Gói `ITSupportToolkit-Edge-Store.zip` dùng để cập nhật Microsoft Edge Add-ons và được đính kèm trong GitHub Release này.
 
-## Thay đổi từ v0.3.1
+## Thay đổi từ v0.3.2
 
-- Loại trừ hoàn toàn trang lỗi `/crm/error.xhtml` khỏi content script Portal.
-- Thêm kiểm tra dừng sớm với mọi đường dẫn `*/error.xhtml` trong `portal.js`.
-- Khi reload extension, đăng ký content script cũ tự cập nhật sang danh sách loại trừ mới.
-- Giữ nguyên phạm vi tính năng: đọc DOM và thêm nút hỗ trợ; không đọc cookie/mật khẩu, không gọi API nội bộ và không chèn jQuery vào Portal.
-- Lỗi `$ is not defined` trong `ripple.js` của Portal không do extension gây ra; extension chạy trong isolated world và không còn chạy trên trang lỗi.
+- Sửa Record TXT và SOA khi Check-Host.cc trả `checks.data` dạng object thay vì mảng.
+- Hiển thị TXT sạch dạng `TXT google-site-verification=...`.
+- Thêm nút **Thử lại** khi tra cứu WHOIS thất bại hoặc hết thời gian chờ.
+- Badge icon nền đỏ chữ trắng, hiển thị đếm ngược `mm:ss` khi đang mở đúng tab Portal đã ghim; tab khác hiển thị số thông báo chưa đọc.
+- Mỗi tab Portal đang ghim tự hiển thị `mm:ss` trên tiêu đề tab.
+- Sửa chu kỳ Theo dõi 10–29 giây bằng cách lấy thiết lập qua background thay vì đọc storage trực tiếp.
+- Thêm nhóm tab **Portal Long Vân** màu xanh cho tab Ticket/Computing đang theo dõi, tự cập nhật khi chọn/gỡ tab.
+- Thêm tùy chọn bật/tắt nhóm tab và tự thu gọn trong Cài đặt.
+- Bổ sung quyền `tabGroups`.
 - Giữ kiến trúc Browser-only; extension không tự nhấn Lưu, Tạo VM hoặc Deploy.
 
 ## Xác nhận đóng gói
 
-- Manifest trong các gói là phiên bản **0.3.2**, Manifest V3 và không có `nativeMessaging`.
+- Manifest trong các gói là phiên bản **0.3.3.1**, Manifest V3 và không có `nativeMessaging`.
 - Gói Edge Add-ons có `manifest.json` nằm ngay ở gốc ZIP, không chứa installer, mã nguồn hoặc Agent.
 - Bộ cài Windows dùng launcher Go thuần, có kiểm tra `--verify`, cài mới và cập nhật đè.
-- Bộ test **227/227** và production build đã đạt trước khi phát hành.
+- Bộ test **235/235** và production build đã đạt trước khi phát hành.
 - Endpoint Whois được lưu dưới dạng Base64; gói không chứa API key, dữ liệu lịch sử hoặc dữ liệu Portal của người dùng.
 
 ## SHA-256

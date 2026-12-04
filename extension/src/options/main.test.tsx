@@ -188,6 +188,27 @@ describe('Settings history', () => {
     }))
   })
 
+  it('configures the Portal tab group and its collapsed state', async () => {
+    const { set } = await openSettings()
+    await selectTab('Tùy chọn')
+    const enabled = document.querySelector<HTMLInputElement>('#portal-tab-group-enabled')!
+    const collapsed = document.querySelector<HTMLInputElement>('#portal-tab-group-collapsed')!
+    expect(enabled.checked).toBe(true)
+    expect(collapsed.checked).toBe(false)
+    expect(document.querySelector('#options-tab-group-title')?.textContent).toBe('Nhóm tab Portal')
+    collapsed.click()
+    enabled.click()
+    document.querySelector<HTMLButtonElement>('.options-save button')!.click()
+    await vi.waitFor(() => expect(set).toHaveBeenCalledWith({
+      settings: expect.objectContaining({
+        portalTabGroup: { enabled: false, collapsed: true },
+      }),
+    }))
+    await vi.waitFor(() => expect(
+      document.querySelector<HTMLInputElement>('#portal-tab-group-collapsed')?.disabled,
+    ).toBe(true))
+  })
+
   it('configures which Portal fields are filled automatically', async () => {
     const { set } = await openSettings()
     await selectTab('Tùy chọn')

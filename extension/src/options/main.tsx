@@ -401,6 +401,14 @@ function App() {
     }));
   }
 
+  function updatePortalTabGroup(key: keyof Settings["portalTabGroup"], checked: boolean) {
+    setSaved(false);
+    setSettings(current => ({
+      ...current,
+      portalTabGroup: { ...current.portalTabGroup, [key]: checked },
+    }));
+  }
+
   async function persistToolOrder(next: ToolButtonId[]) {
     setToolOrder(next);
     setToolOrderSaved(false);
@@ -743,6 +751,40 @@ function App() {
                   type="checkbox"
                   checked={settings.portalAutofill.cloneFull}
                   onChange={event => updateAutofill("cloneFull", event.target.checked)}
+                />
+              </label>
+            </div>
+            <div className="options-autofill" role="group" aria-labelledby="options-tab-group-title">
+              <div className="options-autofill-heading">
+                <strong id="options-tab-group-title">Nhóm tab Portal</strong>
+                <small>
+                  Gom tab Ticket và Computing đang theo dõi vào nhóm <strong>Portal Long Vân</strong>. Tab đang ghim trên
+                  thanh tab không thể đưa vào nhóm.
+                </small>
+              </div>
+              <label className="options-toggle" htmlFor="portal-tab-group-enabled">
+                <span>
+                  <strong>Nhóm tab Portal đang theo dõi</strong>
+                  <small>Tự cập nhật khi chọn hoặc gỡ tab theo dõi.</small>
+                </span>
+                <input
+                  id="portal-tab-group-enabled"
+                  type="checkbox"
+                  checked={settings.portalTabGroup.enabled}
+                  onChange={event => updatePortalTabGroup("enabled", event.target.checked)}
+                />
+              </label>
+              <label className="options-toggle" htmlFor="portal-tab-group-collapsed">
+                <span>
+                  <strong>Thu gọn nhóm tab Portal</strong>
+                  <small>Áp dụng khi nhóm được tạo hoặc cập nhật.</small>
+                </span>
+                <input
+                  id="portal-tab-group-collapsed"
+                  type="checkbox"
+                  disabled={!settings.portalTabGroup.enabled}
+                  checked={settings.portalTabGroup.collapsed}
+                  onChange={event => updatePortalTabGroup("collapsed", event.target.checked)}
                 />
               </label>
             </div>

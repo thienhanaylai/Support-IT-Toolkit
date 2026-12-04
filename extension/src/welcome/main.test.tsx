@@ -52,5 +52,6 @@ it('offers one-time Portal access without Agent installation instructions', asyn
     portalAutofill: {
       template: false, vmName: true, resources: true, disk: true, deployment: true, cloneFull: true,
     },
+    portalTabGroup: { enabled: true, collapsed: false },
   } })
 })

@@ -396,7 +396,9 @@ function dnsRecordValue(type: CheckHostRecordType, value: unknown): string {
     return `${priority ?? 0} ${exchange}`
   }
   if (actualType === 'TXT' || actualType === 'SPF') {
-    return string('txt') || string('text') || string('value') || dnsRecordValue(actualType, record.strings)
+    // Check-Host.cc returns TXT as { ttl, data } instead of a typed record array.
+    return string('txt') || string('text') || string('value') || string('data') ||
+      dnsRecordValue(actualType, record.strings)
   }
   if (actualType === 'SRV') {
     return [
@@ -452,7 +454,11 @@ export function parseCheckHostCCDNS(value: unknown, recordType: CheckHostRecordT
   }
   const records: string[] = []
   const ttls: number[] = []
-  for (const item of asArray(checks.data)) {
+  // Most record types arrive as an array, but TXT and SOA arrive as one object.
+  const items = Array.isArray(checks.data)
+    ? checks.data
+    : checks.data && typeof checks.data === 'object' ? [checks.data] : []
+  for (const item of items) {
     const itemRecord = asRecord(item)
     const actualType = safeCheckHostRecordType(text(itemRecord?.type) || recordType)
     const formatted = dnsRecordValue(actualType, item)

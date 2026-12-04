@@ -9,6 +9,7 @@ import {
   type PasswordOptions,
 } from './passwordGenerator'
 import { normalizePortalAutofillOptions } from './portalAutofill'
+import { normalizePortalTabGroupOptions } from './portalTabGroup'
 import {
   normalizePortalMonitorSettings,
   portalMonitorSettingsKey,
@@ -80,6 +81,7 @@ function backupSettings(value: unknown): Settings {
       : '',
     toolOrder: normalizeToolOrder(item.toolOrder),
     portalAutofill: normalizePortalAutofillOptions(item.portalAutofill),
+    portalTabGroup: normalizePortalTabGroupOptions(item.portalTabGroup),
   }
 }
 

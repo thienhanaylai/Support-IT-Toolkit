@@ -315,6 +315,52 @@ it('does not expose a failed legacy VM lookup in the Check-Host interface', asyn
   expect(document.querySelector('.check-host-workspace')).not.toBeNull()
 })
 
+it('offers a retry button when a Whois lookup fails or times out', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  Element.prototype.scrollIntoView = vi.fn()
+  const draft = { input: '', httpCount: 4, tool: 'whois', whoisInput: 'truetien2.com' }
+  const failed = {
+    id: 'failed-whois', tool: 'whois', status: 'error', progress: [],
+    error: 'Tra cứu WHOIS hết thời gian chờ',
+  }
+  const sendMessage = vi.fn(async (message: { type: string }) => {
+    if (message.type === 'toolkit:get-job') return { job: failed }
+    if (message.type === 'toolkit:start-job') {
+      return { job: { id: 'retry-whois', tool: 'whois', status: 'running', progress: [] } }
+    }
+    return {}
+  })
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage },
+    tabs: { query: vi.fn(async () => []) },
+    permissions: { contains: vi.fn(async () => true), request: vi.fn(async () => true) },
+    storage: {
+      session: {
+        get: vi.fn(async (key: string | string[]) => Array.isArray(key) ? { [draftKey]: draft } : {}),
+        set: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+      },
+      local: { get: vi.fn(async () => ({ history: [] })) },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  await showTools()
+
+  const retry = await vi.waitFor(() => {
+    const button = document.querySelector<HTMLButtonElement>('.error .retry-vm')
+    expect(button).not.toBeNull()
+    return button!
+  })
+  expect(document.querySelector('.error')?.textContent).toContain('hết thời gian chờ')
+  expect(retry.textContent).toContain('Thử lại')
+  retry.click()
+  await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'toolkit:start-job',
+    request: expect.objectContaining({ tool: 'whois', input: 'truetien2.com' }),
+  })))
+})
+
 it('does not show VM retry for an unrelated failed check', async () => {
   document.body.innerHTML = '<div id="root"></div>'
   Element.prototype.scrollIntoView = vi.fn()

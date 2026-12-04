@@ -586,6 +586,16 @@ function App() {
                 <RotateCw size={14} /> Thử lại
               </button>
             )}
+            {tool === "whois" && (
+              <button
+                type="button"
+                className="retry-vm"
+                disabled={busy}
+                onClick={() => void run("whois")}
+              >
+                <RotateCw size={14} /> Thử lại
+              </button>
+            )}
             {tool === "check_host" && error.includes("Background của extension") && (
               <button type="button" className="retry-vm" disabled={busy} onClick={() => chrome.runtime.reload()}>
                 <RotateCw size={14} /> Tải lại extension

@@ -35,6 +35,7 @@
   let vmInfoToastTimer = 0
   let otpRefreshTimer = 0
   let monitorReloadTimer = 0
+  let monitorTitleTimer = 0
   let runtimeMessageHandler = null
   const otpMenuId = 'it-toolkit-otp-menu-popover'
   const monitorSelectionPrefix = 'it-toolkit-monitor-selected:'
@@ -578,9 +579,47 @@
   }
 
   async function monitorSettings() {
-    if (!globalThis.chrome?.storage?.local?.get) return null
-    const saved = await globalThis.chrome.storage.local.get('portalMonitorSettings')
-    return saved?.portalMonitorSettings ?? null
+    // The service worker restricts chrome.storage.local to trusted contexts, so a
+    // content script must ask for the settings instead of reading them directly.
+    const response = await sendMessage({ type: 'toolkit:get-monitor' }).catch(() => null)
+    return response?.settings ?? null
+  }
+
+  function monitorTitlePrefix(seconds) {
+    const total = Math.max(0, Math.round(seconds))
+    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+  }
+
+  function stripMonitorTitle() {
+    document.title = document.title.replace(/^\d{2}:\d{2} · /, '')
+  }
+
+  function stopMonitorTitle() {
+    window.clearInterval(monitorTitleTimer)
+    monitorTitleTimer = 0
+    stripMonitorTitle()
+  }
+
+  async function updateMonitorTitle(source) {
+    try {
+      const response = await sendMessage({ type: 'toolkit:monitor-countdown', source })
+      const seconds = Number(response?.seconds)
+      if (!Number.isFinite(seconds)) {
+        stopMonitorTitle()
+        return
+      }
+      const base = document.title.replace(/^\d{2}:\d{2} · /, '')
+      const prefix = monitorTitlePrefix(seconds)
+      document.title = base ? `${prefix} · ${base}` : prefix
+    } catch {
+      stopMonitorTitle()
+    }
+  }
+
+  function startMonitorTitle(source) {
+    stopMonitorTitle()
+    monitorTitleTimer = window.setInterval(() => { void updateMonitorTitle(source) }, 1000)
+    void updateMonitorTitle(source)
   }
 
   async function scheduleFastMonitorReload() {
@@ -609,6 +648,7 @@
     } catch {}
     if (!monitorTabSelected(source)) return
     state.monitorSignature = ''
+    startMonitorTitle(source)
     reportMonitorSnapshot()
     await scheduleFastMonitorReload()
   }
@@ -1542,8 +1582,11 @@
           window.clearTimeout(monitorReloadTimer)
           state.monitorSignature = ''
           if (message.selected === true) {
+            startMonitorTitle(source)
             reportMonitorSnapshot()
             void scheduleFastMonitorReload()
+          } else {
+            stopMonitorTitle()
           }
         }
         return
@@ -1600,6 +1643,7 @@
     window.clearTimeout(vmInfoToastTimer)
     window.clearTimeout(otpRefreshTimer)
     window.clearTimeout(monitorReloadTimer)
+    stopMonitorTitle()
     removeOtpTool()
     document.querySelector('.it-toolkit-vm-composer-overlay')?.remove()
     document.getElementById('it-toolkit-vm-info-toast')?.remove()

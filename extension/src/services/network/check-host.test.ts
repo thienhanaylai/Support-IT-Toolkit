@@ -107,6 +107,39 @@ describe('Check-Host API client', () => {
       records: ['SOA ns1.example.com hostmaster.example.com 2026113001 900 900 1800 60'],
       ttl: 60,
     })
+    // Real TXT responses use one object with { ttl, data }.
+    expect(parseCheckHostCCDNS({
+      checks: {
+        status: 1,
+        errortext: '',
+        data: { ttl: 3600, data: 'google-site-verification=_MY4bSear1dunSivAiCKGcR36qoKWDWXvclCQFBTup8' },
+      },
+    }, 'TXT')).toEqual({
+      state: 'ok',
+      records: ['TXT google-site-verification=_MY4bSear1dunSivAiCKGcR36qoKWDWXvclCQFBTup8'],
+      ttl: 3600,
+      message: '1 bản ghi · TTL thấp nhất 3600',
+    })
+    expect(parseCheckHostCCDNS({
+      checks: {
+        status: 1,
+        errortext: '',
+        data: {
+          ttl: 1713,
+          primary: 'garret.ns.cloudflare.com',
+          admin: 'dns.cloudflare.com',
+          serial: 2420816329,
+          refresh: 10000,
+          retry: 2400,
+          expiration: 604800,
+          minimum: 1800,
+        },
+      },
+    }, 'SOA')).toMatchObject({
+      state: 'ok',
+      records: ['SOA garret.ns.cloudflare.com dns.cloudflare.com 2420816329 10000 2400 604800 1800'],
+      ttl: 1713,
+    })
   })
 
   it('starts a multi-node ping, polls results and summarizes each node', async () => {

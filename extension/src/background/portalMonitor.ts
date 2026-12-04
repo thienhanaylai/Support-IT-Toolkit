@@ -1,5 +1,6 @@
 import { isPortalPageUrl } from '../services/portalAccess'
-import { saveRecords, type CheckRecord } from '../services/storage'
+import { syncPortalTabGroup } from '../services/portalTabGroup'
+import { getSettings, saveRecords, type CheckRecord } from '../services/storage'
 import {
   applyPortalMonitorSnapshot, computingErrorMonitorUrl, defaultPortalMonitorState,
   isActionableTicket, isPortalMonitorNotificationEnabled, isPortalMonitorSourceEnabled, isPortalMonitorUrl,
@@ -24,15 +25,122 @@ async function loadMonitorData(): Promise<{ settings: PortalMonitorSettings; sta
   }
 }
 
-async function updateBadge(unread: number): Promise<void> {
+let badgeTimer: ReturnType<typeof setInterval> | null = null
+let badgePainting = false
+
+function hasSelectedMonitorSource(settings: PortalMonitorSettings): boolean {
+  return settings.enabled && (
+    (settings.ticketEnabled && settings.ticketTabId !== undefined) ||
+    (settings.computingErrorEnabled && settings.computingErrorTabId !== undefined)
+  )
+}
+
+async function activeMonitorSource(settings: PortalMonitorSettings): Promise<PortalMonitorSource | null> {
+  if (!chrome.tabs?.query) return null
+  const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => [])
+  const activeId = tabs[0]?.id
+  if (activeId === undefined) return null
+  if (settings.ticketEnabled && settings.ticketTabId === activeId) return 'ticket'
+  if (settings.computingErrorEnabled && settings.computingErrorTabId === activeId) return 'computingError'
+  return null
+}
+
+async function monitorSourceCountdown(
+  settings: PortalMonitorSettings,
+  state: PortalMonitorState,
+  source: PortalMonitorSource,
+): Promise<number | null> {
+  if (!settings.enabled || !isPortalMonitorSourceEnabled(source, settings)) return null
+  if (selectedTabId(settings, source) === undefined) return null
+  let nextAt = 0
+  if (chrome.alarms?.get) {
+    const alarm = await chrome.alarms.get(portalMonitorSourceAlarm(source)).catch(() => undefined)
+    nextAt = Number(alarm?.scheduledTime) || 0
+  }
+  if (!nextAt) {
+    // Intervals below 30 seconds use the content-script timer, so anchor the
+    // countdown on the last successful snapshot instead of an alarm.
+    const checkedAt = Date.parse(state.lastCheckedAt[source] ?? '')
+    const anchor = Number.isFinite(checkedAt) ? checkedAt : Date.now()
+    nextAt = anchor + settings.intervalSeconds * 1000
+  }
+  return nextAt ? Math.max(0, Math.ceil((nextAt - Date.now()) / 1000)) : null
+}
+
+async function monitorCountdownSeconds(
+  settings: PortalMonitorSettings,
+  state: PortalMonitorState,
+): Promise<number | null> {
+  if (!hasSelectedMonitorSource(settings)) return null
+  // Only show the countdown while the user is looking at the pinned monitored tab.
+  // Other tabs keep the unread notification badge instead.
+  const source = await activeMonitorSource(settings)
+  if (!source) return null
+  return monitorSourceCountdown(settings, state, source)
+}
+
+function stopBadgeTimer(): void {
+  if (badgeTimer === null) return
+  clearInterval(badgeTimer)
+  badgeTimer = null
+}
+
+function startBadgeTimer(): void {
+  if (badgeTimer !== null) return
+  badgeTimer = setInterval(() => { void refreshBadge() }, 1000)
+}
+
+function unreadBadgeText(unread: number): string {
+  return unread > 0 ? (unread > 99 ? '99+' : String(unread)) : ''
+}
+
+function countdownBadgeText(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds))
+  const minutes = Math.floor(total / 60)
+  const rest = total % 60
+  return `${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`
+}
+
+async function paintBadge(settings: PortalMonitorSettings, state: PortalMonitorState): Promise<void> {
+  if (!chrome.action?.setBadgeText || badgePainting) return
+  badgePainting = true
+  try {
+    const seconds = await monitorCountdownSeconds(settings, state)
+    const showsCountdown = seconds !== null
+    const countdown = showsCountdown ? countdownBadgeText(seconds) : ''
+    await chrome.action.setBadgeBackgroundColor({ color: '#d93025' }).catch(() => {})
+    if (chrome.action.setBadgeTextColor) {
+      await chrome.action.setBadgeTextColor({ color: '#ffffff' }).catch(() => {})
+    }
+    await chrome.action.setBadgeText({
+      text: showsCountdown ? countdown : unreadBadgeText(state.unread),
+    }).catch(() => {})
+    if (chrome.action.setTitle) {
+      const title = showsCountdown
+        ? `Theo dõi Portal · tải lại sau ${countdown} · ${state.unread} thông báo`
+        : state.unread > 0
+          ? `Theo dõi Portal · ${state.unread} thông báo chưa đọc`
+          : 'IT Support Toolkit'
+      await chrome.action.setTitle({ title }).catch(() => {})
+    }
+    // Keep the one-second ticker while monitoring is active so switching back to
+    // the pinned tab restores the countdown without waiting for another event.
+    if (hasSelectedMonitorSource(settings)) startBadgeTimer()
+    else stopBadgeTimer()
+  } finally {
+    badgePainting = false
+  }
+}
+
+async function refreshBadge(): Promise<void> {
   if (!chrome.action?.setBadgeText) return
-  await chrome.action.setBadgeBackgroundColor({ color: '#d93025' }).catch(() => {})
-  await chrome.action.setBadgeText({ text: unread > 0 ? (unread > 99 ? '99+' : String(unread)) : '' }).catch(() => {})
+  const { settings, state } = await loadMonitorData()
+  await paintBadge(settings, state)
 }
 
 async function saveMonitorState(state: PortalMonitorState): Promise<void> {
   await chrome.storage.local.set({ [portalMonitorStateKey]: state })
-  await updateBadge(state.unread)
+  await refreshBadge()
 }
 
 async function migratePortalMonitorData(): Promise<void> {
@@ -108,7 +216,7 @@ async function migratePortalMonitorData(): Promise<void> {
     [portalMonitorSettingsKey]: nextSettings,
     [portalMonitorStateKey]: next,
   })
-  await updateBadge(next.unread)
+  await paintBadge(nextSettings, next)
 }
 
 async function syncMonitorAlarm(settings?: PortalMonitorSettings): Promise<void> {
@@ -153,6 +261,15 @@ async function selectedMonitorTabIsValid(tabId: number, source: PortalMonitorSou
     return !url || isPortalMonitorUrl(url, source)
   } catch {
     return false
+  }
+}
+
+async function syncPortalTabGroupFor(settings: PortalMonitorSettings): Promise<void> {
+  try {
+    const appSettings = await getSettings()
+    await syncPortalTabGroup(settings, appSettings.portalTabGroup)
+  } catch {
+    // Grouping is best-effort and must never block monitoring or saving.
   }
 }
 
@@ -387,6 +504,8 @@ async function saveSettings(value: unknown, openMissingTabs = false): Promise<{
   })
   await syncMonitorAlarm(settings)
   await syncMonitorTabSelection(settings)
+  await paintBadge(settings, state)
+  void syncPortalTabGroupFor(settings)
   const reloaded = settings.enabled
     ? await reloadMonitoredTabs(settings, new Set(openedTabIds))
     : 0
@@ -401,6 +520,8 @@ async function saveMonitorInterval(value: unknown): Promise<{ settings: PortalMo
   })
   await chrome.storage.local.set({ [portalMonitorSettingsKey]: next })
   await syncMonitorAlarm(next)
+  await refreshBadge()
+  void syncPortalTabGroupFor(next)
   return { settings: next }
 }
 
@@ -423,6 +544,8 @@ async function applyImportedMonitorSettings(value: unknown): Promise<{ settings:
   await chrome.storage.local.set({ [portalMonitorSettingsKey]: next })
   await syncMonitorAlarm(next)
   await syncMonitorTabSelection(next)
+  await refreshBadge()
+  void syncPortalTabGroupFor(next)
   return { settings: next }
 }
 
@@ -448,6 +571,8 @@ async function selectMonitorTab(
   })
   await chrome.storage.local.set({ [portalMonitorSettingsKey]: next })
   await syncMonitorTabSelection(next)
+  await refreshBadge()
+  void syncPortalTabGroupFor(next)
   return { settings: next }
 }
 
@@ -470,6 +595,8 @@ async function clearMonitorTab(source: unknown): Promise<{ settings: PortalMonit
   await chrome.storage.local.set({ [portalMonitorSettingsKey]: next })
   await syncMonitorAlarm(next)
   await syncMonitorTabSelection(next)
+  await refreshBadge()
+  void syncPortalTabGroupFor(next)
   return { settings: next }
 }
 
@@ -500,6 +627,8 @@ async function clearUnavailableMonitorTab(tabId: number, url?: string): Promise<
   await chrome.storage.local.set({ [portalMonitorSettingsKey]: next })
   await syncMonitorAlarm(next)
   await syncMonitorTabSelection(next)
+  await refreshBadge()
+  void syncPortalTabGroupFor(next)
 }
 
 async function disableMonitorForBrowserStartup(): Promise<void> {
@@ -516,7 +645,8 @@ async function disableMonitorForBrowserStartup(): Promise<void> {
   await Promise.all([
     syncMonitorAlarm(next),
     syncMonitorTabSelection(next),
-    updateBadge(state.unread),
+    paintBadge(next, state),
+    syncPortalTabGroupFor(next),
   ])
 }
 
@@ -610,7 +740,12 @@ export function registerPortalMonitor(): void {
   migrationPromise = migratePortalMonitorData().catch(() => {})
   const initialMonitorSync = loadMonitorData().then(({ settings, state }) => {
     if (browserStartupReset) return
-    return Promise.all([syncMonitorAlarm(settings), syncMonitorTabSelection(settings), updateBadge(state.unread)])
+    return Promise.all([
+      syncMonitorAlarm(settings),
+      syncMonitorTabSelection(settings),
+      paintBadge(settings, state),
+      syncPortalTabGroupFor(settings),
+    ])
   }).catch(() => {})
 
   chrome.alarms?.onAlarm?.addListener((alarm) => {
@@ -625,6 +760,16 @@ export function registerPortalMonitor(): void {
   chrome.runtime.onStartup?.addListener(() => {
     browserStartupReset = true
     void initialMonitorSync.then(() => disableMonitorForBrowserStartup()).catch(() => {})
+  })
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area !== 'local' || !changes.settings) return
+    void loadMonitorData().then(({ settings }) => syncPortalTabGroupFor(settings)).catch(() => {})
+  })
+  chrome.tabs?.onActivated?.addListener(() => {
+    void refreshBadge()
+  })
+  chrome.windows?.onFocusChanged?.addListener(() => {
+    void refreshBadge()
   })
   chrome.tabs?.onRemoved?.addListener((tabId) => {
     const clear = () => clearUnavailableMonitorTab(tabId)
@@ -658,6 +803,19 @@ export function registerPortalMonitor(): void {
         () => respond({ accepted: true }),
         () => respond({ accepted: false }),
       )
+      return true
+    }
+    if (message?.type === 'toolkit:monitor-countdown') {
+      const source = message.source
+      if (source !== 'ticket' && source !== 'computingError') {
+        respond({ seconds: null })
+        return true
+      }
+      void loadMonitorData().then(async ({ settings, state }) => {
+        const senderTabId = sender.tab?.id
+        const selected = senderTabId !== undefined && senderTabId === selectedTabId(settings, source)
+        respond({ seconds: selected ? await monitorSourceCountdown(settings, state, source) : null })
+      }, (error) => respond({ seconds: null, error: error instanceof Error ? error.message : String(error) }))
       return true
     }
     if (message?.type === 'toolkit:monitor-get-tab-selection') {

@@ -86,6 +86,7 @@ describe('configuration backup', () => {
         portalAutofill: {
           template: false, vmName: true, resources: true, disk: true, deployment: true, cloneFull: true,
         },
+        portalTabGroup: { enabled: true, collapsed: false },
       },
     })
     expect(backup.messageTemplates).toEqual([{ id: 't1', name: 'Bàn giao', content: 'Nội dung bàn giao' }])

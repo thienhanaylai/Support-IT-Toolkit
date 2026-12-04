@@ -272,7 +272,10 @@ it('reloads selected Portal tabs, baselines once, then notifies and updates the 
     expect.objectContaining({ title: '1 Ticket mới', message: 'Ticket mới' }),
   )
   expect(createNotification).toHaveBeenCalledTimes(1)
-  expect(setBadgeText).toHaveBeenLastCalledWith({ text: '1' })
+  // Monitoring is enabled with selected tabs, so the badge shows the reload countdown.
+  expect(setBadgeText).toHaveBeenLastCalledWith({ text: expect.stringMatching(/^\d{2}:\d{2}$/) })
+  const countdown = await send({ type: 'toolkit:monitor-countdown', source: 'ticket' })
+  expect(countdown.seconds).toEqual(expect.any(Number))
   expect((storage.history as Array<{ tool: string; target: string; result: { portalId: string } }>)[0])
     .toEqual(expect.objectContaining({
       tool: 'Theo dõi Ticket',
@@ -333,10 +336,10 @@ it('reloads selected Portal tabs, baselines once, then notifies and updates the 
   expect(chrome.tabs.create).toHaveBeenCalledWith({
     url: 'https://portal.longvan.vn/crm/pages/ticket/detail.xhtml?id=new',
   })
-  expect(setBadgeText).toHaveBeenLastCalledWith({ text: '1' })
+  expect(setBadgeText).toHaveBeenLastCalledWith({ text: expect.stringMatching(/^\d{2}:\d{2}$/) })
 
   await send({ type: 'toolkit:monitor-mark-read' })
-  expect(setBadgeText).toHaveBeenLastCalledWith({ text: '' })
+  expect(setBadgeText).toHaveBeenLastCalledWith({ text: expect.stringMatching(/^\d{2}:\d{2}$/) })
 
   const cleared = await send({ type: 'toolkit:monitor-clear-all' })
   expect((cleared.state as { recent: unknown[] }).recent).toEqual([])
@@ -426,6 +429,9 @@ it('reloads selected Portal tabs, baselines once, then notifies and updates the 
     expect(storage.portalMonitorSettings).not.toHaveProperty('ticketTabId')
     expect(storage.portalMonitorSettings).not.toHaveProperty('computingErrorTabId')
   })
+  // When monitoring stops and there are no unread items, the badge is cleared
+  // instead of keeping the last countdown value.
+  await vi.waitFor(() => expect(setBadgeText).toHaveBeenLastCalledWith({ text: '' }))
 
   createTab.mockClear()
   const openedTicket = await send({

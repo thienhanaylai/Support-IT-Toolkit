@@ -9,10 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.2"><img src="https://img.shields.io/badge/version-0.3.2-1565c0" alt="Version 0.3.2"></a>
+  <a href="https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.3.1"><img src="https://img.shields.io/badge/version-0.3.3.1-1565c0" alt="Version 0.3.3.1"></a>
   <img src="https://img.shields.io/badge/Manifest-V3-00a86b" alt="Manifest V3">
   <img src="https://img.shields.io/badge/runtime-Browser--only-0b3a67" alt="Browser-only">
-  <img src="https://img.shields.io/badge/tests-227%20passed-f2b705" alt="227 tests passed">
+  <img src="https://img.shields.io/badge/tests-235%20passed-f2b705" alt="235 tests passed">
 </p>
 
 ---
@@ -24,7 +24,7 @@
 - Kiểm tra Ping, HTTP, TCP, UDP, DNS Record, IP Info và Whois.
 - Quản lý mã TOTP Authenticator và tạo mật khẩu an toàn.
 - Sao chép, đối chiếu và điền cấu hình VM trên Portal Long Vân.
-- Theo dõi Ticket và Computing triển khai lỗi bằng lịch tự tải lại, thông báo Windows và badge chưa đọc.
+- Theo dõi Ticket và Computing triển khai lỗi bằng lịch tự tải lại, thông báo Windows và badge chưa đọc. Mỗi tab Portal đã ghim theo dõi tự hiển thị đếm ngược `mm:ss` ngay trên tiêu đề tab. Badge nền đỏ chữ trắng chỉ hiện đếm ngược khi đang mở đúng tab ghim đó; ở tab khác hoặc khi tắt theo dõi, badge hiển thị số thông báo chưa đọc.
 - Soạn nội dung bàn giao VM bằng template và liên kết người dùng Matrix.
 - Lưu lịch sử cục bộ và xuất báo cáo khi người dùng yêu cầu.
 - Đổi thứ tự các nút công cụ trong trang Cài đặt.
@@ -36,16 +36,16 @@ Extension chạy hoàn toàn trong trình duyệt, không cần Native Agent, ba
 
 Tải bản mới nhất tại:
 
-**[GitHub Releases — IT Support Toolkit v0.3.2](https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.2)**
+**[GitHub Releases — IT Support Toolkit v0.3.3.1](https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.3.1)**
 
 | Gói | Mục đích |
 |---|---|
-| `ITSupportToolkit-Windows.exe` | Cài/cập nhật bằng một file trên Windows (bản 0.3.2). |
-| `ITSupportToolkit-Windows.zip` | Bộ cài có mã script đọc được (bản 0.3.2). |
-| `ITSupportToolkit-Edge-Store.zip` | Gói riêng để nộp/cập nhật Microsoft Edge Add-ons (bản 0.3.2). |
+| `ITSupportToolkit-Windows.exe` | Cài/cập nhật bằng một file trên Windows (bản 0.3.3.1). |
+| `ITSupportToolkit-Windows.zip` | Bộ cài có mã script đọc được (bản 0.3.3.1). |
+| `ITSupportToolkit-Edge-Store.zip` | Gói riêng để nộp/cập nhật Microsoft Edge Add-ons (bản 0.3.3.1). |
 
 > [!NOTE]
-> Bản **0.3.2** phát hành đồng thời bộ cài Windows và gói Edge Add-ons. Gói Edge Add-ons đã sẵn sàng để nộp lên Partner Center.
+> Bản **0.3.3.1** phát hành đồng thời bộ cài Windows và gói Edge Add-ons. Gói Edge Add-ons đã sẵn sàng để nộp lên Partner Center.
 
 > [!NOTE]
 > EXE chỉ chép extension production vào `%LOCALAPPDATA%\ITSupportToolkit\extension`. Nó không gọi PowerShell/CMD, không chạy script tạm, không dùng UI Automation và không tải mã thực thi từ Internet.
@@ -79,6 +79,7 @@ Quyền truy cập `https://portal.longvan.vn/*` là quyền tùy chọn, chỉ 
 | **Tạo Computing nâng cao** | Điền Tên → Template → Cấu hình triển khai → CPU → RAM → Internet → Reservation → Disk, sau đó chuyển **Hình thức Clone** sang **Full** ở bước cuối. |
 | **Chi tiết Computing** | Sao chép Link VM, Tên computing, Nhóm ảo hóa, Nhóm, Tên VM, VMID, VMP, Host và Resource Pool. |
 | **Dán cấu hình VM** | Điền cấu hình đã sao chép vào trang Tạo Computing; có thể bật/tắt riêng Template, Tên VM, CPU/RAM/Internet, Disk, Cấu hình triển khai và Clone Full trong Cài đặt. Khu vực chỉ được đối chiếu, không tự đổi. |
+| **Nhóm tab Portal** | Gom tab Ticket và Computing đang theo dõi vào nhóm **Portal Long Vân** màu xanh; tự cập nhật khi chọn/gỡ tab và có thể tự thu gọn trong Cài đặt. Tab đang ghim trên thanh tab không thể đưa vào nhóm. |
 | **Xác thực hai lớp** | Nhận diện hộp OTP và điền mã TOTP hiện tại mà không đưa secret vào content script. |
 
 Extension không tự nhấn **Lưu** hoặc **Tạo VM**. Người dùng luôn kiểm tra và xác nhận dữ liệu trước khi gửi form.
