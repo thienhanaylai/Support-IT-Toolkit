@@ -9,10 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.3.1"><img src="https://img.shields.io/badge/version-0.3.3.1-1565c0" alt="Version 0.3.3.1"></a>
+  <a href="https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.4"><img src="https://img.shields.io/badge/version-0.3.4-1565c0" alt="Version 0.3.4"></a>
   <img src="https://img.shields.io/badge/Manifest-V3-00a86b" alt="Manifest V3">
   <img src="https://img.shields.io/badge/runtime-Browser--only-0b3a67" alt="Browser-only">
-  <img src="https://img.shields.io/badge/tests-235%20passed-f2b705" alt="235 tests passed">
+  <img src="https://img.shields.io/badge/tests-245%20passed-f2b705" alt="245 tests passed">
 </p>
 
 ---
@@ -36,16 +36,16 @@ Extension chạy hoàn toàn trong trình duyệt, không cần Native Agent, ba
 
 Tải bản mới nhất tại:
 
-**[GitHub Releases — IT Support Toolkit v0.3.3.1](https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.3.1)**
+**[GitHub Releases — IT Support Toolkit v0.3.4](https://github.com/thienhanaylai/Support-IT-Toolkit/releases/tag/v0.3.4)**
 
 | Gói | Mục đích |
 |---|---|
-| `ITSupportToolkit-Windows.exe` | Cài/cập nhật bằng một file trên Windows (bản 0.3.3.1). |
-| `ITSupportToolkit-Windows.zip` | Bộ cài có mã script đọc được (bản 0.3.3.1). |
-| `ITSupportToolkit-Edge-Store.zip` | Gói riêng để nộp/cập nhật Microsoft Edge Add-ons (bản 0.3.3.1). |
+| `ITSupportToolkit-Windows.exe` | Cài/cập nhật bằng một file trên Windows (bản 0.3.4). |
+| `ITSupportToolkit-Windows.zip` | Bộ cài có mã script đọc được (bản 0.3.4). |
+| `ITSupportToolkit-Edge-Store.zip` | Gói riêng để nộp/cập nhật Microsoft Edge Add-ons (bản 0.3.4). |
 
 > [!NOTE]
-> Bản **0.3.3.1** phát hành đồng thời bộ cài Windows và gói Edge Add-ons. Gói Edge Add-ons đã sẵn sàng để nộp lên Partner Center.
+> Bản **0.3.4** phát hành đồng thời bộ cài Windows và gói Edge Add-ons. Gói Edge Add-ons đã sẵn sàng để nộp lên Partner Center.
 
 > [!NOTE]
 > EXE chỉ chép extension production vào `%LOCALAPPDATA%\ITSupportToolkit\extension`. Nó không gọi PowerShell/CMD, không chạy script tạm, không dùng UI Automation và không tải mã thực thi từ Internet.
@@ -77,7 +77,7 @@ Quyền truy cập `https://portal.longvan.vn/*` là quyền tùy chọn, chỉ 
 | **Trang Dịch vụ** | Sao chép CORE, RAM, Internet, Storage, OS, Site Provider, loại dịch vụ, chủ sở hữu và mã dịch vụ. |
 | **Tạo Computing** | Dán tài nguyên, đối chiếu OS/Site, gợi ý tên VM, hỗ trợ tạo mật khẩu và tự chuyển **Hình thức Clone** từ LINKED sang FULL sau cùng. |
 | **Tạo Computing nâng cao** | Điền Tên → Template → Cấu hình triển khai → CPU → RAM → Internet → Reservation → Disk, sau đó chuyển **Hình thức Clone** sang **Full** ở bước cuối. |
-| **Chi tiết Computing** | Sao chép Link VM, Tên computing, Nhóm ảo hóa, Nhóm, Tên VM, VMID, VMP, Host và Resource Pool. |
+| **Chi tiết Computing** | Sao chép Link VM, Tên computing, Nhóm ảo hóa, Nhóm, Tên VM, VMID, VMP, Host và Resource Pool. Nút **So sánh tài nguyên** nằm cạnh nút Đồng bộ; khi bấm sẽ tự đồng bộ Computing, chờ Portal cập nhật rồi đối chiếu CPU/RAM/Internet/Disk/OS của gói dịch vụ đã sao chép với VM thực tế. |
 | **Dán cấu hình VM** | Điền cấu hình đã sao chép vào trang Tạo Computing; có thể bật/tắt riêng Template, Tên VM, CPU/RAM/Internet, Disk, Cấu hình triển khai và Clone Full trong Cài đặt. Khu vực chỉ được đối chiếu, không tự đổi. |
 | **Nhóm tab Portal** | Gom tab Ticket và Computing đang theo dõi vào nhóm **Portal Long Vân** màu xanh; tự cập nhật khi chọn/gỡ tab và có thể tự thu gọn trong Cài đặt. Tab đang ghim trên thanh tab không thể đưa vào nhóm. |
 | **Xác thực hai lớp** | Nhận diện hộp OTP và điền mã TOTP hiện tại mà không đưa secret vào content script. |

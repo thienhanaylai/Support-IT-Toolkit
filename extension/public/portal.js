@@ -1134,12 +1134,15 @@
     const table = document.getElementById('frm-info-service:componentInfoService:resourceBare_data')
     const panel = table?.closest('.ui-panel')
     const actions = panel?.querySelector('.ui-panel-titlebar .ui-panel-actions')
-    if (!actions) return
+    if (!panel || !actions) return
+    // Remove the standalone toolbar added by the previous version.
+    document.querySelector('.it-toolkit-service-topbar')?.remove()
     let root = actions.querySelector('.it-toolkit-portal-tools')
     if (!root) {
       root = element('div', 'it-toolkit-portal-tools')
       const button = element('button', 'it-toolkit-portal-button', 'Sao chép thông số')
       button.type = 'button'
+      button.title = 'Sao chép thông số dịch vụ để so sánh với VM'
       button.addEventListener('click', copyConfig)
       root.append(button)
       actions.prepend(root)
@@ -1409,6 +1412,205 @@
     applyStatus(root)
   }
 
+  function resourceHeadingNode() {
+    return [...document.querySelectorAll('#frmMain .mb-1')]
+      .find((node) => normalizedText(node).startsWith('tài nguyên')) ?? null
+  }
+
+  function removeResourceComparison() {
+    document.querySelector('.it-toolkit-resource-compare-overlay')?.remove()
+    document.querySelector('.it-toolkit-resource-comparison')?.remove()
+  }
+
+  function resourceComparisonPopup(content) {
+    const overlay = element('div', 'it-toolkit-resource-compare-overlay')
+    overlay.setAttribute('role', 'presentation')
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay) removeResourceComparison()
+    })
+    overlay.append(content)
+    document.body.append(overlay)
+    return overlay
+  }
+
+  function comparisonSummary(result) {
+    const parts = [`${result.matchCount} khớp`, `${result.mismatchCount} lệch`]
+    if (result.unknownCount) parts.push(`${result.unknownCount} chưa rõ`)
+    return parts.join(' · ')
+  }
+
+  function renderResourceComparison(result) {
+    removeResourceComparison()
+    const card = element('div', 'it-toolkit-resource-comparison is-popup')
+    card.setAttribute('role', 'dialog')
+    card.setAttribute('aria-modal', 'true')
+    card.setAttribute('aria-label', 'So sánh tài nguyên gói dịch vụ với VM')
+    const header = element('div', 'it-toolkit-resource-comparison-header')
+    const title = element('div')
+    title.append(element('strong', '', 'So sánh tài nguyên'))
+    title.append(element('small', '', `Mã dịch vụ: ${result.serviceCode} · Đã đồng bộ Computing`))
+    const summary = element('span', `it-toolkit-compare-summary ${result.mismatchCount ? 'is-warn' : 'is-ok'}`,
+      comparisonSummary(result))
+    const close = element('button', 'it-toolkit-resource-comparison-close', '×')
+    close.type = 'button'
+    close.setAttribute('aria-label', 'Đóng so sánh tài nguyên')
+    close.addEventListener('click', removeResourceComparison)
+    header.append(title, summary, close)
+    card.append(header)
+    if (result.serviceCodeFound === false) {
+      const actualCode = result.actualServiceCode ? ` Mã trên VM: ${result.actualServiceCode}.` : ''
+      card.append(element('div', 'it-toolkit-compare-warning',
+        `Mã dịch vụ không khớp. Có thể bạn đang so sánh với VM của dịch vụ khác.${actualCode}`))
+    }
+    const rows = element('div', 'it-toolkit-compare-rows')
+    const stateText = { match: 'Khớp', mismatch: 'Lệch', unknown: 'Chưa rõ' }
+    for (const row of result.rows) {
+      const item = element('div', `it-toolkit-compare-row is-${row.state}`)
+      const label = element('div', 'it-toolkit-compare-label')
+      label.append(element('strong', '', row.label))
+      if (row.note) label.append(element('small', '', row.note))
+      const expected = element('div')
+      expected.append(element('small', '', 'Gói dịch vụ'), element('span', '', row.expected))
+      const actual = element('div')
+      actual.append(element('small', '', 'VM thực tế'), element('span', '', row.actual))
+      item.append(label, expected, actual, element('span', `it-toolkit-compare-state is-${row.state}`, stateText[row.state]))
+      rows.append(item)
+    }
+    card.append(rows)
+    resourceComparisonPopup(card)
+  }
+
+  function renderResourceComparisonError(message) {
+    removeResourceComparison()
+    const card = element('div', 'it-toolkit-resource-comparison is-popup')
+    card.setAttribute('role', 'alertdialog')
+    card.setAttribute('aria-modal', 'true')
+    card.setAttribute('aria-label', 'Lỗi so sánh tài nguyên')
+    const header = element('div', 'it-toolkit-resource-comparison-header')
+    header.append(element('strong', '', 'So sánh tài nguyên'))
+    const close = element('button', 'it-toolkit-resource-comparison-close', '×')
+    close.type = 'button'
+    close.setAttribute('aria-label', 'Đóng so sánh tài nguyên')
+    close.addEventListener('click', removeResourceComparison)
+    header.append(close)
+    card.append(header, element('div', 'it-toolkit-compare-warning', message))
+    resourceComparisonPopup(card)
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => window.setTimeout(resolve, ms))
+  }
+
+  function syncButton() {
+    const heading = resourceHeadingNode()
+    if (!heading) return null
+    return [...heading.querySelectorAll('button')]
+      .find((button) => normalizedText(button) === 'đồng bộ') ?? null
+  }
+
+  function findSyncConfirm() {
+    const dialogs = [...document.querySelectorAll('[role="alertdialog"], [role="dialog"], .ui-confirm-dialog, .ui-dialog')]
+      .filter((node) => {
+        if (!(node instanceof HTMLElement) || node.hidden) return false
+        if (node.classList.contains('ui-hidden-container') || node.style.display === 'none') return false
+        return normalizedText(node).includes('đồng bộ')
+      })
+    for (const dialog of dialogs) {
+      const explicit = dialog.querySelector('.ui-confirm-dialog-yes, .ui-confirmdialog-yes')
+      if (explicit instanceof HTMLElement && !explicit.hasAttribute('disabled')) return explicit
+      const yes = [...dialog.querySelectorAll('button')]
+        .find((button) => !button.disabled &&
+          /^(đồng ý|yes|có|xác nhận|ok)$/i.test(normalizedText(button)))
+      if (yes instanceof HTMLElement) return yes
+    }
+    return null
+  }
+
+  async function waitForSyncConfirm(timeoutMs = 1500) {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      const confirm = findSyncConfirm()
+      if (confirm) return confirm
+      await sleep(100)
+    }
+    return null
+  }
+
+  async function waitForSyncIdle(startedAt, confirmHandled = false) {
+    return new Promise((resolve) => {
+      // Observe the whole body: PrimeFaces can replace frmMain itself after sync.
+      let lastChange = Date.now()
+      const observer = new MutationObserver(() => { lastChange = Date.now() })
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true })
+      const timer = window.setInterval(() => {
+        const now = Date.now()
+        // Older Portal versions open a confirm dialog; newer ones sync immediately.
+        if (!confirmHandled) {
+          const confirm = findSyncConfirm()
+          if (confirm) {
+            confirmHandled = true
+            confirm.click()
+            lastChange = now
+          }
+        }
+        const button = syncButton()
+        const busy = !!button && (button.disabled || button.classList.contains('ui-state-disabled'))
+        if (!busy && now - lastChange > 700 && now - startedAt > 1200) {
+          window.clearInterval(timer)
+          observer.disconnect()
+          resolve(true)
+        } else if (now - startedAt > 20000) {
+          window.clearInterval(timer)
+          observer.disconnect()
+          resolve(false)
+        }
+      }, 200)
+    })
+  }
+
+  async function syncComputingResources() {
+    const button = syncButton()
+    if (!button) {
+      return { ok: false, message: 'Không tìm thấy nút Đồng bộ. Hãy bấm Đồng bộ trên Portal rồi thử lại.' }
+    }
+    if (button.disabled || button.classList.contains('ui-state-disabled')) {
+      return { ok: false, message: 'Computing đang được đồng bộ. Hãy đợi hoàn tất rồi thử lại.' }
+    }
+    const startedAt = Date.now()
+    button.click()
+    const confirm = await waitForSyncConfirm()
+    if (confirm) confirm.click()
+    const idle = await waitForSyncIdle(startedAt, Boolean(confirm))
+    if (!idle) {
+      return { ok: false, message: 'Đồng bộ Computing quá lâu. Hãy kiểm tra Portal rồi thử lại.' }
+    }
+    return { ok: true }
+  }
+
+  async function compareVmResources(event) {
+    const button = event?.currentTarget
+    if (button) {
+      button.disabled = true
+      button.textContent = 'Đang đồng bộ...'
+    }
+    removeResourceComparison()
+    try {
+      const synced = await syncComputingResources()
+      if (!synced.ok) throw new Error(synced.message)
+      if (button) button.textContent = 'Đang so sánh...'
+      const response = await sendMessage({ type: 'toolkit:compare-vm-resources' })
+      if (response?.error) throw new Error(response.error)
+      renderResourceComparison(response.comparison)
+    } catch (error) {
+      renderResourceComparisonError(error instanceof Error ? error.message : 'Không thể so sánh tài nguyên VM.')
+    } finally {
+      if (button) {
+        button.disabled = false
+        button.textContent = 'So sánh tài nguyên'
+      }
+    }
+  }
+
   function renderDetail() {
     const heading = [...document.querySelectorAll('#frmMain .card .mb-1')]
       .find((node) => node.querySelector('span')?.textContent?.trim() === 'Thông tin')
@@ -1429,6 +1631,19 @@
       advanced.title = 'Chỉnh sửa, thêm nội dung và Tag Element trước khi sao chép'
       advanced.addEventListener('click', openVmComposer)
       root.append(quick, advanced)
+    }
+    root.querySelector('.it-toolkit-resource-compare-button')?.remove()
+    const resourceHeading = resourceHeadingNode()
+    if (resourceHeading && !resourceHeading.querySelector('.it-toolkit-resource-compare-button')) {
+      const compare = element(
+        'button',
+        'it-toolkit-portal-button it-toolkit-resource-compare-button pull-right mr-2',
+        'So sánh tài nguyên',
+      )
+      compare.type = 'button'
+      compare.title = 'Tự đồng bộ Computing từ nền tảng ảo hóa rồi đối chiếu với gói dịch vụ đã sao chép'
+      compare.addEventListener('click', compareVmResources)
+      resourceHeading.append(compare)
     }
     let status = document.getElementById('it-toolkit-vm-info-toast')
     if (!status) {

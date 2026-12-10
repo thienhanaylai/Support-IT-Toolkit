@@ -83,6 +83,49 @@ describe('WHOIS API client', () => {
     expect(result.reason).toBe('not found')
   })
 
+  it('treats a null getDomainInfo as an unregistered domain instead of an error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: { getDomainInfo: null },
+        errors: [{
+          message: 'Exception while fetching data (/getDomainInfo) : Object required to be not null',
+          path: ['getDomainInfo'],
+        }],
+      }),
+    })))
+
+    const result = await lookupWhois('thekingdesign.com', 3000)
+    expect(result).toMatchObject({
+      success: true,
+      action: 'whois',
+      domain: 'thekingdesign.com',
+      existed: false,
+      reason: 'Tên miền này chưa được đăng ký.',
+    })
+    expect(result.text).toContain('Chưa đăng ký')
+  })
+
+  it('treats a missing getDomainInfo without errors as an unregistered domain', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true, status: 200, json: async () => ({ data: { getDomainInfo: null } }),
+    })))
+
+    const result = await lookupWhois('chuatontai.com', 3000)
+    expect(result.existed).toBe(false)
+    expect(result.reason).toBe('Tên miền này chưa được đăng ký.')
+  })
+
+  it('still surfaces real GraphQL errors when domain data is missing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: null, errors: [{ message: 'Gateway timeout' }] }),
+    })))
+    await expect(lookupWhois('example.com', 3000)).rejects.toThrow('Gateway timeout')
+  })
+
   it('normalizes array status and string DNSSEC values returned by the gateway', () => {
     const result = normalizeWhois('longvan.vn', {
       domainName: 'longvan.vn',

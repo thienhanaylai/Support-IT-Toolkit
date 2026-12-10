@@ -42,13 +42,27 @@ export function WhoisLookupResult({ result }: { result: Record<string, unknown> 
   const status = typeof result.status === 'string' && result.status.trim() ? result.status.trim() : ''
   const reason = typeof result.reason === 'string' ? result.reason.trim() : ''
 
-  return (
-    <div className="whois-details">
-      {result.existed === false && (
+  if (result.existed === false) {
+    return (
+      <div className="whois-details is-unregistered">
         <div className="whois-unregistered" role="status">
           Tên miền này chưa được đăng ký.
         </div>
-      )}
+        <dl className="whois-fields">
+          <div><dt>Tên miền</dt><dd>{text(result.domain)}</dd></div>
+          {result.idnDomain ? <div><dt>IDN</dt><dd>{text(result.idnDomain)}</dd></div> : null}
+          <div><dt>Trạng thái</dt><dd>Chưa đăng ký</dd></div>
+        </dl>
+        <div className="whois-group">
+          <strong>GHI CHÚ</strong>
+          <p>{reason || 'Tên miền này chưa được đăng ký.'}</p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="whois-details">
       <div className="whois-dates">
         <div><span>NGÀY ĐĂNG KÝ</span><strong>{date(result.issuedDate)}</strong></div>
         <div><span>NGÀY HẾT HẠN</span><strong>{date(result.expiredDate)}</strong></div>

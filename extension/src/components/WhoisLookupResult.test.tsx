@@ -40,6 +40,11 @@ describe('Whois result', () => {
     }))
     expect(html).toContain('chưa được đăng ký')
     expect(html).toContain('not found')
+    expect(html).toContain('Chưa đăng ký')
+    // The empty date and registrar rows must not be rendered for a free domain.
+    expect(html).not.toContain('NGÀY ĐĂNG KÝ')
+    expect(html).not.toContain('Nhà đăng ký')
+    expect(html).not.toContain('NAMESERVER')
   })
 
   it('formats millisecond timestamps returned by the API', () => {

@@ -213,6 +213,7 @@ it('places Copy configuration beside the Service attribute panel actions', async
   const button = dom.window.document.querySelector<HTMLButtonElement>('.it-toolkit-portal-button')!
   expect(button.textContent).toBe('Sao chép thông số')
   expect(button.closest('.ui-panel-actions')).not.toBeNull()
+  expect(button.closest('.it-toolkit-service-topbar')).toBeNull()
   button.click()
   await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: 'toolkit:copy-vm-config' }))
   await vi.waitFor(() => expect(dom.window.document.querySelector('.it-toolkit-portal-status')?.textContent).toContain('2 Core'))
@@ -233,6 +234,7 @@ it('places quick and advanced VM copy buttons in the Information heading', async
     'https://portal.longvan.vn/computing-manager/manager/computing/computing_detail.xhtml?id=1',
     `<form id="frmMain"><div class="card">
       <div class="mb-1"><span>Thông tin</span></div>
+      <div class="mb-1"><span>Tài nguyên</span><a>Theo dõi tài nguyên</a><button>Đồng bộ</button></div>
       <div class="ui-g-12">Tên computing: <span class="FontBold">COMPUTING-A</span></div>
     </div></form>`,
     sendMessage,
@@ -242,6 +244,10 @@ it('places quick and advanced VM copy buttons in the Information heading', async
   const advanced = dom.window.document.querySelector<HTMLButtonElement>('.it-toolkit-vm-info-copy-advanced')!
   expect(button.textContent).toBe('Copy nhanh')
   expect(advanced.textContent).toBe('Copy nâng cao')
+  const compareButton = dom.window.document.querySelector<HTMLButtonElement>('.it-toolkit-resource-compare-button')!
+  expect(compareButton.textContent).toBe('So sánh tài nguyên')
+  expect(compareButton.closest('.mb-1')?.textContent).toContain('Tài nguyên')
+  expect(compareButton.closest('.it-toolkit-vm-info-copy')).toBeNull()
   expect(button.closest('.mb-1')?.textContent).toContain('Thông tin')
   button.click()
   await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: 'toolkit:get-current-vm-info' }))
@@ -266,6 +272,8 @@ it('hides and restores every injected Portal tool from the global visibility mes
     sendMessage,
   )
   const listener = runtimeListeners.get(dom)![0]
+  expect(dom.window.document.querySelector('.ui-panel-actions .it-toolkit-portal-button')?.textContent)
+    .toContain('Sao chép thông số')
   expect(dom.window.document.documentElement.classList.contains('it-toolkit-portal-disabled')).toBe(false)
 
   listener({ type: 'toolkit:portal-tools-enabled', enabled: false })

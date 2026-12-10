@@ -197,9 +197,34 @@ export async function lookupWhois(
     } catch {}
     if (!response.ok) throw apiError(response.status, textValue(record(payload.error).message))
     const errors = Array.isArray(payload.errors) ? payload.errors : []
-    if (errors.length) throw new Error(textValue(record(errors[0]).message) || 'WHOIS API trả về lỗi')
-    const info = record(record(payload.data).getDomainInfo)
-    if (!Object.keys(info).length) throw new Error('WHOIS API không trả về thông tin tên miền')
+    const errorMessage = errors
+      .map((item) => textValue(record(item).message))
+      .filter(Boolean)
+      .join(' ')
+    const data = record(payload.data)
+    const info = record(data.getDomainInfo)
+    if (!Object.keys(info).length) {
+      // An unregistered domain makes the Portal resolver return a null
+      // `getDomainInfo` plus a GraphQL non-null violation. Treat that as a real
+      // result ("not registered") instead of a failed lookup, matching the
+      // behaviour of the public WHOIS page.
+      const returnedData = Object.prototype.hasOwnProperty.call(payload, 'data') && payload.data !== null
+      const nullDomainInfo = returnedData &&
+        (data.getDomainInfo === null || data.getDomainInfo === undefined)
+      const nonNullViolation = /not\s*null|object\s*required|cannot\s*return\s*null/i.test(errorMessage)
+      if (nullDomainInfo && (!errors.length || nonNullViolation)) {
+        const result = normalizeWhois(domain, {
+          domainName: domain,
+          existed: false,
+          reason: 'Tên miền này chưa được đăng ký.',
+        })
+        result.text = formatWhoisText(result)
+        return result
+      }
+      if (errors.length) throw new Error(errorMessage || 'WHOIS API trả về lỗi')
+      throw new Error('WHOIS API không trả về thông tin tên miền')
+    }
+    if (errors.length) throw new Error(errorMessage || 'WHOIS API trả về lỗi')
     const result = normalizeWhois(domain, info)
     result.text = formatWhoisText(result)
     return result

@@ -21,6 +21,7 @@ import { loadTagElementGroups } from "../services/tagElements";
 import { getSettings } from "../services/storage";
 import { deleteMessageTemplate, loadMessageTemplates, saveMessageTemplate } from "../services/messageTemplates";
 import { registerPortalMonitor } from "./portalMonitor";
+import { compareServiceAndVm, extractVmResourcesFromDOM } from "../services/vmResourceCompare";
 
 registerJobs();
 registerPortalMonitor();
@@ -333,6 +334,38 @@ chrome.runtime.onMessage.addListener(
       }
       void getVMInfoFromTab(requestedTabId).then(
         info => respond({ info, text: formatVMInfo(info as unknown as Record<string, unknown>) }),
+        error => respond({ error: error instanceof Error ? error.message : String(error) }),
+      );
+      return true;
+    }
+    if (message?.type === "toolkit:compare-vm-resources") {
+      const requestedTabId = sender.tab?.id;
+      const senderUrl = sender.tab?.url;
+      if (requestedTabId === undefined || !senderUrl || !isPortalPageUrl(senderUrl) ||
+          !new URL(senderUrl).pathname.endsWith("/computing_detail.xhtml")) {
+        respond({ error: "Hãy mở trang Chi tiết computing trên Portal để so sánh tài nguyên." });
+        return false;
+      }
+      void (async () => {
+        const saved = await chrome.storage.session.get(portalVmConfigKey);
+        const config = saved[portalVmConfigKey];
+        if (!isPortalVmConfig(config)) {
+          throw new Error("Chưa có cấu hình gói dịch vụ. Hãy mở trang Dịch vụ và bấm Sao chép thông số trước.");
+        }
+        let injection: chrome.scripting.InjectionResult<ReturnType<typeof extractVmResourcesFromDOM>> | undefined;
+        try {
+          [injection] = await chrome.scripting.executeScript({
+            target: { tabId: requestedTabId },
+            func: extractVmResourcesFromDOM,
+          });
+        } catch {
+          throw new Error("Không thể đọc tài nguyên VM. Hãy kiểm tra quyền Portal và tải lại trang.");
+        }
+        const actual = injection?.result;
+        if (!actual) throw new Error("Không đọc được tài nguyên VM trên trang hiện tại.");
+        return compareServiceAndVm(config, actual);
+      })().then(
+        comparison => respond({ comparison }),
         error => respond({ error: error instanceof Error ? error.message : String(error) }),
       );
       return true;
