@@ -14,7 +14,7 @@ export const draftKey = 'popupDraft'
  * the popup can tell the user to reload the extension instead of silently
  * running the wrong check.
  */
-export const checkHostProtocol = 4
+export const checkHostProtocol = 5
 
 export type CheckRequest = {
   tool: Tool
@@ -34,7 +34,7 @@ export type CheckJob = {
   id: string
   tool: Tool
   protocol?: number
-  status: 'running' | 'done' | 'error' | 'interrupted'
+  status: 'running' | 'done' | 'error' | 'interrupted' | 'cancelled'
   progress: CheckProgress[]
   record?: CheckRecord
   error?: string

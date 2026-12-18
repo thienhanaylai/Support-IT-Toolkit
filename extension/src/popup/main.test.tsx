@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
+import { act } from 'react'
 import { draftKey, jobKey } from '../services/work'
 import { whoisApiEndpoint } from '../services/network/whois'
 import { portalVmConfigKey } from '../services/portalVmConfig'
@@ -56,6 +57,130 @@ it('toggles all injected Portal tools from the popup header', async () => {
   await vi.waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'))
   expect(toggle.classList.contains('is-disabled')).toBe(true)
   expect(toggle.textContent).toContain('Disable')
+})
+
+it('toggles and persists the popup theme from the header switch', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  let settings = { timeoutMs: 3000, saveHistory: true, theme: 'dark', portalToolsEnabled: true }
+  const set = vi.fn(async ({ settings: next }: { settings: typeof settings }) => { settings = next })
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage: vi.fn(async () => ({})) },
+    tabs: { query: vi.fn(async () => []) },
+    storage: {
+      session: { get: vi.fn(async () => ({})), set: vi.fn(async () => {}), remove: vi.fn(async () => {}) },
+      local: { get: vi.fn(async () => ({ history: [], settings })), set },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  const toggle = await vi.waitFor(() => {
+    const button = document.querySelector<HTMLButtonElement>('.popup-theme-toggle')
+    expect(button).not.toBeNull()
+    expect(button?.getAttribute('aria-checked')).toBe('true')
+    return button!
+  })
+  toggle.click()
+  await vi.waitFor(() => expect(set).toHaveBeenCalledWith({ settings: expect.objectContaining({ theme: 'light' }) }))
+  await vi.waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'))
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  toggle.click()
+  await vi.waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'))
+  expect(settings.theme).toBe('dark')
+})
+
+it('calculates and copies IPv4 subnet details from the Tools tab', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  const writeText = vi.fn(async () => {})
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage: vi.fn(async () => ({})) },
+    tabs: { query: vi.fn(async () => []) },
+    storage: {
+      session: { get: vi.fn(async () => ({})), set: vi.fn(async () => {}), remove: vi.fn(async () => {}) },
+      local: { get: vi.fn(async () => ({ history: [], settings: { timeoutMs: 3000, saveHistory: true } })) },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  await showTools()
+  const recordTab = [...document.querySelectorAll<HTMLButtonElement>('.check-host-mode-tabs button')]
+    .find(button => button.textContent?.includes('Record'))!
+  recordTab.click()
+  await vi.waitFor(() => expect(recordTab.getAttribute('aria-selected')).toBe('true'))
+  const tab = await vi.waitFor(() => {
+    const button = [...document.querySelectorAll<HTMLButtonElement>('.check-host-mode-tabs button')]
+      .find(item => item.textContent?.includes('IP Subnet'))
+    expect(button).toBeDefined()
+    return button!
+  })
+  tab.click()
+  await vi.waitFor(() => {
+    const selectedTabs = [...document.querySelectorAll<HTMLButtonElement>('.check-host-mode-tabs button[aria-selected="true"]')]
+    expect(selectedTabs).toHaveLength(1)
+    expect(selectedTabs[0].textContent).toContain('IP Subnet')
+  })
+  const input = await vi.waitFor(() => {
+    const field = document.querySelector<HTMLInputElement>('#ip-subnet-input')
+    expect(field).not.toBeNull()
+    return field!
+  })
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  await act(async () => {
+    setter.call(input, '192.168.1.10')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const prefixes = document.querySelector<HTMLInputElement>('#ip-subnet-prefixes')!
+  await act(async () => {
+    setter.call(prefixes, '24 25 26')
+    prefixes.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  document.querySelector<HTMLButtonElement>('.ip-subnet-calculate-action button')!.click()
+  await vi.waitFor(() => expect(document.querySelectorAll('.ip-subnet-result-card')).toHaveLength(3))
+  expect(document.querySelectorAll('.ip-subnet-result-line')).toHaveLength(6)
+  expect(document.querySelector('.ip-subnet-result')?.textContent).toContain('192.168.1.0')
+  expect(document.querySelector('.ip-subnet-result')?.textContent).toContain('192.168.1.255')
+  expect(document.querySelector('.ip-subnet-result')?.textContent).toContain('192.168.1.127')
+  expect(document.querySelector('.ip-subnet-result')?.textContent).toContain('192.168.1.63')
+  document.querySelector<HTMLButtonElement>('.ip-subnet-result-heading button')!.click()
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/26')))
+})
+
+it('turns the active Check-Host button into a cancel action while the job is running', async () => {
+  document.body.innerHTML = '<div id="root"></div>'
+  Element.prototype.scrollIntoView = vi.fn()
+  const sendMessage = vi.fn(async (message: { type: string }) => {
+    if (message.type === 'toolkit:get-job') return {}
+    if (message.type === 'toolkit:start-job') {
+      return { job: { id: 'cancel-job-1', tool: 'check_host', protocol: 5, status: 'running', progress: [] } }
+    }
+    if (message.type === 'toolkit:cancel-job') return { cancelled: true }
+    return {}
+  })
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage },
+    tabs: { query: vi.fn(async () => []) },
+    storage: {
+      session: {
+        get: vi.fn(async () => ({ [draftKey]: { input: 'example.com', httpCount: 4, checkHostMode: 'ping', tool: 'check_host' } })),
+        set: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+      },
+      local: { get: vi.fn(async () => ({ history: [], settings: { timeoutMs: 3000, saveHistory: true } })) },
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  })
+  await import('./main')
+  await showTools()
+  const checkButton = document.querySelector<HTMLButtonElement>('.check-host-workspace .inline-check')!
+  checkButton.click()
+  await vi.waitFor(() => expect(checkButton.textContent).toContain('Hủy'))
+  expect(checkButton.getAttribute('aria-label')).toBe('Hủy kiểm tra đang chạy')
+  checkButton.click()
+  await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({
+    type: 'toolkit:cancel-job',
+    jobId: 'cancel-job-1',
+  }))
+  expect(checkButton.textContent).toContain('Đang hủy')
 })
 
 it('keeps legacy HTTP jobs hidden when the popup is reopened', async () => {
@@ -211,7 +336,7 @@ it('hides the legacy browser tools and makes Check-Host the primary tool', async
   expect(document.querySelector('#doh-record-type')).toBeNull()
   expect(document.querySelector('#doh-resolver')).toBeNull()
   expect([...section.querySelectorAll('[role="tab"] strong')].map(item => item.textContent))
-    .toEqual(['Ping', 'HTTP', 'TCP', 'UDP', 'Record', 'IP Info', 'Whois'])
+    .toEqual(['Ping', 'HTTP', 'TCP', 'UDP', 'Record', 'IP Info', 'Whois', 'IP Subnet'])
   document.querySelector<HTMLButtonElement>('.inline-check')!.click()
   await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
     type: 'toolkit:start-job',
@@ -495,6 +620,8 @@ it('switches between the Tools and Authenticator feature tabs', async () => {
   await vi.waitFor(() => expect(document.querySelector('.password-tab-content .password-generator')).not.toBeNull())
   expect(document.querySelector('.main-content')).toBeNull()
   expect(document.querySelector('.auth-content')).toBeNull()
+  expect(document.querySelector('main.popup.has-password-tab')).not.toBeNull()
+  expect(document.querySelector('.password-generator .password-heading .tool-icon')).toBeNull()
   expect(passwordTab.getAttribute('aria-selected')).toBe('true')
 
   const monitorTab = [...document.querySelectorAll<HTMLButtonElement>('.popup-tabs button')]
@@ -677,7 +804,7 @@ it('exposes Check-Host network modes, IP Info and Whois as mode buttons', async 
   expect(document.querySelector('#doh-record-type')).toBeNull()
   const modeButtons = [...document.querySelectorAll<HTMLButtonElement>('.check-host-mode-tabs button')]
   expect(modeButtons.map(button => button.querySelector('strong')?.textContent))
-    .toEqual(['Ping', 'HTTP', 'TCP', 'UDP', 'Record', 'IP Info', 'Whois'])
+    .toEqual(['Ping', 'HTTP', 'TCP', 'UDP', 'Record', 'IP Info', 'Whois', 'IP Subnet'])
   expect(document.querySelector<HTMLInputElement>('#check-host-nodes')?.value).toBe('50')
   expect(document.querySelector<HTMLButtonElement>('button[aria-label="Tăng số node"]')?.disabled).toBe(true)
   const udp = modeButtons.find(button => button.querySelector('strong')?.textContent === 'UDP')!
@@ -751,7 +878,7 @@ it('renders the tool buttons in the order saved in Settings', async () => {
   await showTools()
   expect([...document.querySelectorAll('.check-host-mode-tabs button strong')]
     .map(item => item.textContent))
-    .toEqual(['Whois', 'IP Info', 'Record', 'UDP', 'TCP', 'HTTP', 'Ping'])
+    .toEqual(['Whois', 'IP Info', 'Record', 'UDP', 'TCP', 'HTTP', 'Ping', 'IP Subnet'])
 })
 
 it('sends the selected domain record type to the background job', async () => {
@@ -769,7 +896,7 @@ it('sends the selected domain record type to the background job', async () => {
   const sendMessage = vi.fn(async (message: { type: string }) =>
     message.type === 'toolkit:get-job'
       ? {}
-      : { job: { id: 'record-job', tool: 'check_host', protocol: 4, status: 'running', progress: [] } })
+      : { job: { id: 'record-job', tool: 'check_host', protocol: 5, status: 'running', progress: [] } })
   vi.stubGlobal('chrome', {
     runtime: { sendMessage },
     tabs: { query: vi.fn(async () => []) },
@@ -821,7 +948,7 @@ it('runs Check-Host with the selected API mode, node count and region', async ()
         job: {
           id: 'check-host-job',
           tool: 'check_host',
-          protocol: 4,
+          protocol: 5,
           status: 'running',
           progress: [{
             text: 'Đang chờ kết quả: còn 1/1 node...',

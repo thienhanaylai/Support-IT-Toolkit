@@ -416,6 +416,33 @@ describe('Create computing form', () => {
     expect(submitted).not.toHaveBeenCalled()
   })
 
+  it('fills Name on the standard create form and follows a safe reordered Name step', async () => {
+    createForm()
+    document.querySelector('#frmMain')!.insertAdjacentHTML('afterbegin',
+      '<div class="ui-g-12"><label>Tên</label><input type="text" id="standard_name"></div>')
+    mockPrimeFaces()
+    const result = await pasteServiceConfigIntoDOM(config, {
+      template: false, vmName: true, deployment: true, resources: true, disk: true, cloneFull: true,
+      order: ['template', 'deployment', 'resources', 'disk', 'cloneFull', 'vmName'],
+    })
+    expect(result.applied).toEqual(['CPU', 'RAM', 'Internet', 'Disk', 'Tên'])
+    expect((document.getElementById('standard_name') as HTMLInputElement).value)
+      .toBe('chuxuanha-20.2985.9322')
+  })
+
+  it('does not fill the standard Name when disabled', async () => {
+    createForm()
+    document.querySelector('#frmMain')!.insertAdjacentHTML('afterbegin',
+      '<div class="ui-g-12"><label>Tên</label><input type="text" id="standard_name"></div>')
+    mockPrimeFaces()
+    const result = await pasteServiceConfigIntoDOM(config, {
+      template: false, vmName: false, deployment: true, resources: true, disk: true, cloneFull: true,
+      order: ['template', 'vmName', 'deployment', 'resources', 'disk', 'cloneFull'],
+    })
+    expect(result.applied).not.toContain('Tên')
+    expect((document.getElementById('standard_name') as HTMLInputElement).value).toBe('')
+  })
+
   it('leaves Template and unchecked sections untouched when autofill is disabled', async () => {
     createForm()
     const template = document.getElementById('template_input') as HTMLSelectElement
@@ -428,6 +455,7 @@ describe('Create computing form', () => {
 
     const result = await pasteServiceConfigIntoDOM(config, {
       template: false, vmName: false, resources: false, disk: true, deployment: false, cloneFull: false,
+      order: ['template', 'vmName', 'deployment', 'resources', 'disk', 'cloneFull'],
     })
 
     expect(result).toEqual({
@@ -446,6 +474,7 @@ describe('Create computing form', () => {
     mockPrimeFaces()
     const result = await pasteServiceConfigIntoDOM(config, {
       template: false, vmName: false, resources: false, disk: false, deployment: false, cloneFull: false,
+      order: ['template', 'vmName', 'deployment', 'resources', 'disk', 'cloneFull'],
     })
     expect(result).toEqual({ applied: [] })
     expect((document.getElementById('advanced_name') as HTMLInputElement).value).toBe('')

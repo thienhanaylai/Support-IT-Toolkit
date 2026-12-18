@@ -10,7 +10,54 @@ export type PasswordOptions = {
 }
 
 export const passwordRecentKey = 'passwordGeneratorRecent'
+export const passwordRecentMigratedKey = 'passwordGeneratorRecentMigrated'
 export const passwordOptionsKey = 'passwordGeneratorOptions'
+
+export type PasswordHistoryItem = { password: string; createdAt: string }
+
+export function normalizePasswordHistory(value: unknown): PasswordHistoryItem[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap(item => {
+    if (typeof item === 'string') return [{ password: item, createdAt: '' }]
+    if (!item || typeof item !== 'object') return []
+    const entry = item as Partial<PasswordHistoryItem>
+    if (typeof entry.password !== 'string' || !entry.password) return []
+    return [{
+      password: entry.password,
+      createdAt: typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt))
+        ? entry.createdAt
+        : '',
+    }]
+  })
+}
+
+export async function loadPasswordHistory(): Promise<PasswordHistoryItem[]> {
+  const [saved, session] = await Promise.all([
+    chrome.storage.local.get([passwordRecentKey, passwordRecentMigratedKey]),
+    chrome.storage.session.get(passwordRecentKey),
+  ])
+  const storedHistory = normalizePasswordHistory(saved[passwordRecentKey])
+  if (saved[passwordRecentMigratedKey] === true) return storedHistory
+
+  const legacyHistory = normalizePasswordHistory(session[passwordRecentKey])
+  const migratedHistory = [...legacyHistory, ...storedHistory]
+  await chrome.storage.local.set({
+    [passwordRecentKey]: migratedHistory,
+    [passwordRecentMigratedKey]: true,
+  })
+  if (legacyHistory.length) {
+    await chrome.storage.session.remove(passwordRecentKey).catch(() => {})
+  }
+  return migratedHistory
+}
+
+export async function appendPasswordHistory(item: PasswordHistoryItem): Promise<void> {
+  const current = await loadPasswordHistory()
+  await chrome.storage.local.set({
+    [passwordRecentKey]: [item, ...current],
+    [passwordRecentMigratedKey]: true,
+  })
+}
 
 export const defaultPasswordOptions: PasswordOptions = {
   length: 16,

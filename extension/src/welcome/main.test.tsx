@@ -51,6 +51,7 @@ it('offers one-time Portal access without Agent installation instructions', asyn
     ipGeolocationApiKey: '', toolOrder: defaultToolOrder,
     portalAutofill: {
       template: false, vmName: true, resources: true, disk: true, deployment: true, cloneFull: true,
+      order: ['template', 'vmName', 'deployment', 'resources', 'disk', 'cloneFull'],
     },
     portalTabGroup: { enabled: true, collapsed: false },
   } })

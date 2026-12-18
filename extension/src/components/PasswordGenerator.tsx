@@ -1,33 +1,38 @@
 import React, { useEffect, useState } from "react";
-import { Check, Clock3, Copy, KeyRound, RefreshCw } from "lucide-react";
+import { Check, Copy, RefreshCw } from "lucide-react";
 import {
   defaultPasswordOptions,
+  appendPasswordHistory,
   generatePassword,
+  loadPasswordHistory,
   normalizePasswordOptions,
   passwordOptionsKey,
-  passwordRecentKey,
   validatePasswordOptions,
+  type PasswordHistoryItem,
   type PasswordOptions,
 } from "../services/passwordGenerator";
+
+function formatCreatedAt(value: string): string {
+  if (!value) return "Thời gian cũ không được lưu";
+  return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "medium" }).format(new Date(value));
+}
 
 export function PasswordGenerator({ standalone = false }: { standalone?: boolean }) {
   const [options, setOptions] = useState(defaultPasswordOptions);
   const [lengthText, setLengthText] = useState(String(defaultPasswordOptions.length));
   const [specialCountText, setSpecialCountText] = useState(String(defaultPasswordOptions.specialCount));
   const [password, setPassword] = useState("");
-  const [recent, setRecent] = useState<string[]>([]);
+  const [recent, setRecent] = useState<PasswordHistoryItem[]>([]);
   const [expanded, setExpanded] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
 
   useEffect(() => {
     let mounted = true;
-    void Promise.all([chrome.storage.session.get(passwordRecentKey), chrome.storage.local.get(passwordOptionsKey)])
+    void Promise.all([loadPasswordHistory(), chrome.storage.local.get(passwordOptionsKey)])
       .then(([savedRecent, savedOptions]) => {
-        const values = savedRecent[passwordRecentKey];
         if (!mounted) return;
-        if (Array.isArray(values)) setRecent(values.filter((item): item is string => typeof item === "string").slice(0, 3));
+        setRecent(savedRecent);
         const restored = normalizePasswordOptions(savedOptions[passwordOptionsKey]);
         setOptions(restored);
         setLengthText(String(restored.length));
@@ -66,13 +71,15 @@ export function PasswordGenerator({ standalone = false }: { standalone?: boolean
     try {
       const current = currentOptions();
       const next = generatePassword(current);
-      const nextRecent = [next, ...recent.filter(item => item !== next)].slice(0, 3);
+      const item = { password: next, createdAt: new Date().toISOString() };
       setOptions(current);
       setPassword(next);
-      setRecent(nextRecent);
+      setRecent(items => [item, ...items]);
       setError("");
       setCopied("");
-      void chrome.storage.session.set({ [passwordRecentKey]: nextRecent });
+      void appendPasswordHistory(item).catch(() => {
+        setError("Đã tạo mật khẩu nhưng không lưu được lịch sử lâu dài.");
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Không thể tạo mật khẩu.");
     }
@@ -93,9 +100,6 @@ export function PasswordGenerator({ standalone = false }: { standalone?: boolean
       aria-labelledby="password-generator-title"
     >
       <div className="password-heading">
-        <span className="tool-icon">
-          <KeyRound size={16} />
-        </span>
         <div className="password-heading-copy">
           <strong id="password-generator-title">Tạo mật khẩu</strong>
         </div>
@@ -108,16 +112,6 @@ export function PasswordGenerator({ standalone = false }: { standalone?: boolean
           >
             {expanded ? "Thu gọn" : "Tùy chọn"}
           </button>
-          {recent.length > 0 && (
-            <button
-              type="button"
-              className="password-history-toggle"
-              aria-expanded={showHistory}
-              onClick={() => setShowHistory(!showHistory)}
-            >
-              <Clock3 size={13} /> {showHistory ? "Đóng" : `Lịch sử (${recent.length})`}
-            </button>
-          )}
           <button type="button" className="password-generate" onClick={create}>
             <RefreshCw size={14} /> {password ? "Tạo lại" : "Tạo ngay"}
           </button>
@@ -226,19 +220,23 @@ export function PasswordGenerator({ standalone = false }: { standalone?: boolean
           </button>
         </div>
       )}
-      {showHistory && recent.length > 0 && (
+      {(
         <div className="password-recent">
-          <strong>3 MẬT KHẨU GẦN NHẤT</strong>
+          <strong>LỊCH SỬ TẠO MẬT KHẨU ({recent.length})</strong>
+          {recent.length === 0 && <small className="password-history-empty">Chưa tạo mật khẩu trong phiên này.</small>}
           {recent.map((item, index) => (
-            <div key={`${item}-${index}`}>
-              <code>{item}</code>
+            <div key={`${item.createdAt}-${index}`}>
+              <span className="password-history-entry">
+                <code>{item.password}</code>
+                <small>{formatCreatedAt(item.createdAt)}</small>
+              </span>
               <button
                 type="button"
                 title="Sao chép"
                 aria-label={`Sao chép mật khẩu gần đây ${index + 1}`}
-                onClick={() => void copy(item)}
+                onClick={() => void copy(item.password)}
               >
-                {copied === item ? <Check size={15} /> : <Copy size={15} />}
+                {copied === item.password ? <Check size={15} /> : <Copy size={15} />}
               </button>
             </div>
           ))}

@@ -227,6 +227,54 @@ describe('Settings history', () => {
     }))
   })
 
+  it('moves VM Name to the end and saves the enabled flags with the new fill order', async () => {
+    const { set } = await openSettings()
+    await selectTab('Tùy chọn')
+    for (let index = 0; index < 4; index++) {
+      document.querySelector<HTMLButtonElement>('button[aria-label="Đưa Tên VM xuống"]')!.click()
+      await vi.waitFor(() => expect(
+        [...document.querySelectorAll('.autofill-order-list label strong')].findIndex(node =>
+          node.textContent?.includes('Tên VM')),
+      ).toBe(index + 2))
+    }
+    expect([...document.querySelectorAll('.autofill-order-list label strong')].map(node => node.textContent).at(-1))
+      .toBe('6. Tên VM')
+    document.querySelector<HTMLInputElement>('#autofill-vm-name')!.click()
+    document.querySelector<HTMLButtonElement>('.options-save button')!.click()
+    await vi.waitFor(() => expect(set).toHaveBeenCalledWith({
+      settings: expect.objectContaining({
+        portalAutofill: expect.objectContaining({
+          vmName: false, order: ['template', 'deployment', 'resources', 'disk', 'cloneFull', 'vmName'],
+        }),
+      }),
+    }))
+  })
+
+  it('supports dragging VM Name before Template and rejects an unsafe field order', async () => {
+    await openSettings()
+    await selectTab('Tùy chọn')
+    const rows = document.querySelectorAll<HTMLLIElement>('.autofill-order-list li')
+    const data = new Map<string, string>()
+    const transfer = {
+      effectAllowed: 'none', dropEffect: 'none',
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type) ?? '',
+    }
+    const drag = new Event('dragstart', { bubbles: true, cancelable: true })
+    Object.defineProperty(drag, 'dataTransfer', { value: transfer })
+    rows[1].dispatchEvent(drag)
+    await vi.waitFor(() => expect(rows[1].classList.contains('is-dragging')).toBe(true))
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', { value: transfer })
+    rows[0].dispatchEvent(drop)
+    await vi.waitFor(() => expect(
+      document.querySelector('.autofill-order-list li label strong')?.textContent,
+    ).toBe('1. Tên VM'))
+    document.querySelector<HTMLButtonElement>('button[aria-label="Đưa Disk lên"]')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.options-autofill [role="alert"]')?.textContent)
+      .toContain('Portal cần Template'))
+  })
+
   it('stores the IPGeolocation.io API key in local settings', async () => {
     const { set } = await openSettings()
     await selectTab('Tùy chọn')

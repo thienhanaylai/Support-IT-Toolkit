@@ -16,9 +16,12 @@ import {
   RotateCw,
   Search,
   Settings2,
+  Sun,
+  Moon,
   Tags,
   Wrench,
   Zap,
+  X,
 } from "lucide-react";
 import { HistoryItem } from "../components/HistoryItem";
 import { Result } from "../components/Result";
@@ -28,11 +31,12 @@ import { Authenticator } from "../components/Authenticator";
 import { TagElements } from "../components/TagElements";
 import { PortalMonitor } from "../components/PortalMonitor";
 import { isTool, labels, type Tool } from "../services/checks";
-import { applyTheme, getHistory, getSettings, type CheckRecord } from "../services/storage";
+import { applyTheme, getHistory, getSettings, type CheckRecord, type Theme } from "../services/storage";
 import { hasHostAccess, missingHostPermissionMessage } from "../services/permissions";
 import { dohQuery, dohRecordTypes, dohResolvers, type DoHRecordType, type DoHResolver } from "../services/network/dns-lookup";
 import { parseHTTPURL, type HTTPMethod } from "../services/network/http-ping";
 import { parseIPGeolocationTarget } from "../services/network/ip-geolocation";
+import { calculateIPv4Subnet, formatIPv4SubnetCalculation, type IPv4SubnetCalculation } from "../services/network/ip-calculator";
 import { parseWhoisDomain, whoisApiEndpoint } from "../services/network/whois";
 import { defaultToolOrder, type ToolButtonId } from "../services/toolOrder";
 import {
@@ -116,10 +120,17 @@ function App() {
   const [checkHostNodes, setCheckHostNodes] = useState(checkHostMaxNodes);
   const [checkHostPort, setCheckHostPort] = useState("443");
   const [checkHostRegion, setCheckHostRegion] = useState<CheckHostRegion>("all");
+  const [showIpCalculator, setShowIpCalculator] = useState(false);
+  const [ipCalculatorInput, setIpCalculatorInput] = useState("");
+  const [ipCalculatorPrefixes, setIpCalculatorPrefixes] = useState("");
+  const [ipCalculatorResults, setIpCalculatorResults] = useState<IPv4SubnetCalculation[]>([]);
+  const [ipCalculatorError, setIpCalculatorError] = useState("");
+  const [ipCalculatorCopied, setIpCalculatorCopied] = useState(false);
   const [toolOrder, setToolOrder] = useState<ToolButtonId[]>(defaultToolOrder);
   const [tool, setTool] = useState<Tool | null>("check_host");
   const [ready, setReady] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [job, setJob] = useState<CheckJob | null>(null);
   const [error, setError] = useState("");
   const [record, setRecord] = useState<CheckRecord | null>(null);
@@ -133,9 +144,13 @@ function App() {
   const [copiedCurrentVM, setCopiedCurrentVM] = useState(false);
   const [portalToolsEnabled, setPortalToolsEnabled] = useState(true);
   const [portalToggleBusy, setPortalToggleBusy] = useState(false);
+  const [theme, setTheme] = useState<Theme>("light");
+  const [themeBusy, setThemeBusy] = useState(false);
+  const [themeError, setThemeError] = useState("");
   const resultRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLPreElement>(null);
   const staleJobRef = useRef<string | null>(null);
+  const cancelRequestedRef = useRef(false);
   const busy = starting || job?.status === "running";
   const progress = job?.progress ?? [];
   const checkHostRecent = recent.filter(item => item.tool === labels.check_host || item.tool === labels.whois);
@@ -149,6 +164,32 @@ function App() {
           : checkHostMode === "dns"
             ? "Tên miền, ví dụ example.com"
             : "Domain hoặc IP";
+
+  function calculateSubnet() {
+    try {
+      const prefixes = [...new Set(ipCalculatorPrefixes.split(/[\s,;]+/).map(value => value.trim().replace(/^\//, "")).filter(Boolean))];
+      const results = prefixes.length
+        ? prefixes.map(prefix => calculateIPv4Subnet(`${ipCalculatorInput.trim().split("/")[0]}/${prefix}`))
+        : [calculateIPv4Subnet(ipCalculatorInput)];
+      setIpCalculatorResults(results);
+      setIpCalculatorError("");
+      setIpCalculatorCopied(false);
+    } catch (cause) {
+      setIpCalculatorResults([]);
+      setIpCalculatorError(cause instanceof Error ? cause.message : "Không tính được subnet.");
+    }
+  }
+
+  async function copySubnetResult() {
+    if (!ipCalculatorResults.length) return;
+    try {
+      await navigator.clipboard.writeText(ipCalculatorResults.map(formatIPv4SubnetCalculation).join("\n\n"));
+      setIpCalculatorCopied(true);
+      window.setTimeout(() => setIpCalculatorCopied(false), 1200);
+    } catch {
+      setIpCalculatorError("Không sao chép được kết quả.");
+    }
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -169,6 +210,7 @@ function App() {
       if (area === "local" && changes.settings) {
         void getSettings().then(value => {
           applyTheme(value.theme);
+          setTheme(value.theme);
           setPortalToolsEnabled(value.portalToolsEnabled);
           setToolOrder(value.toolOrder);
         });
@@ -178,12 +220,18 @@ function App() {
         if (next?.tool !== "check_host" && next?.tool !== "whois") return;
         if (next.id && next.id === staleJobRef.current) return;
         setJob(next ?? null);
+        if (next?.status !== "running") {
+          cancelRequestedRef.current = false;
+          setCancelling(false);
+        }
         if (next?.status === "done" && next.record) {
           setRecord(next.record);
           setTool(next.tool);
           setRecent(items => [next.record!, ...items.filter(item => item.id !== next.record!.id)].slice(0, 5));
         }
-        if (next?.status === "error" || next?.status === "interrupted") setError(next.error ?? "Kiểm tra bị gián đoạn");
+        if (next?.status === "error" || next?.status === "interrupted" || next?.status === "cancelled") {
+          setError(next.error ?? (next.status === "cancelled" ? "Đã hủy kiểm tra." : "Kiểm tra bị gián đoạn"));
+        }
       }
     };
     chrome.storage.onChanged.addListener(changed);
@@ -196,6 +244,7 @@ function App() {
       ]);
       if (!mounted) return;
       applyTheme(settings.theme);
+      setTheme(settings.theme);
       setPortalToolsEnabled(settings.portalToolsEnabled);
       setToolOrder(settings.toolOrder);
       const draft = stored[draftKey] as PopupDraft | undefined;
@@ -258,7 +307,9 @@ function App() {
       if (response.job?.tool === "check_host" || response.job?.tool === "whois") {
         setJob(current => (current && current.id === response.job?.id && current.status !== "running" ? current : response.job!));
         setTool(response.job.tool);
-        if (response.job.status === "error" || response.job.status === "interrupted") setError(response.job.error ?? "");
+        if (response.job.status === "error" || response.job.status === "interrupted" || response.job.status === "cancelled") {
+          setError(response.job.error ?? "");
+        }
       } else if (response.error) setError(response.error);
       const restoredRecord = (stored.displayedRecord as CheckRecord | undefined) ?? response.job?.record;
       const restoredRecordMode = (restoredRecord?.result as Record<string, unknown> | undefined)?.mode;
@@ -349,11 +400,14 @@ function App() {
 
   async function run(selectedTool: Tool | null = tool, overrideInput?: string) {
     if (!ready || busy) return;
+    cancelRequestedRef.current = false;
+    setCancelling(false);
     setError("");
     staleJobRef.current = null;
     setRecord(null);
     setJob(null);
     void chrome.storage.session.remove("displayedRecord");
+    let startedJobId: string | null = null;
     if (!selectedTool) {
       setError("Hãy chọn một công cụ trước khi kiểm tra");
       scrollToResult();
@@ -392,7 +446,15 @@ function App() {
       if (selectedTool === "whois" && !(await hasHostAccess(whoisApiEndpoint()))) {
         throw new Error(missingHostPermissionMessage);
       }
+      if (cancelRequestedRef.current) {
+        setError("Đã hủy kiểm tra.");
+        return;
+      }
       const [tab] = selectedTool === "vm_info" ? await chrome.tabs.query({ active: true, currentWindow: true }) : [undefined];
+      if (cancelRequestedRef.current) {
+        setError("Đã hủy kiểm tra.");
+        return;
+      }
       const response = (await chrome.runtime.sendMessage({
         type: "toolkit:start-job",
         request: {
@@ -426,12 +488,21 @@ function App() {
         throw new Error("Background của extension vẫn đang chạy phiên bản cũ. Hãy nhấn “Tải lại extension” rồi mở lại công cụ.");
       }
       if (response.job)
+        startedJobId = response.job.id;
+      if (response.job)
         setJob(current => (current && current.id === response.job?.id && current.status !== "running" ? current : response.job!));
+      if (cancelRequestedRef.current && response.job?.status === "running") {
+        await chrome.runtime.sendMessage({ type: "toolkit:cancel-job", jobId: response.job.id });
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       scrollToResult();
     } finally {
       setStarting(false);
+      if (cancelRequestedRef.current && !startedJobId) {
+        cancelRequestedRef.current = false;
+        setCancelling(false);
+      }
     }
   }
 
@@ -503,6 +574,41 @@ function App() {
       throw cause;
     } finally {
       setCopyingCurrentVM(false);
+    }
+  }
+
+  async function toggleTheme() {
+    if (themeBusy) return;
+    setThemeBusy(true);
+    setThemeError("");
+    const next = theme === "light" ? "dark" : "light";
+    try {
+      const current = await getSettings();
+      await chrome.storage.local.set({ settings: { ...current, theme: next } });
+      applyTheme(next);
+      setTheme(next);
+    } catch {
+      setThemeError("Không lưu được giao diện. Hãy thử lại.");
+    } finally {
+      setThemeBusy(false);
+    }
+  }
+
+  async function cancelCheck() {
+    if (!busy || cancelling) return;
+    cancelRequestedRef.current = true;
+    setCancelling(true);
+    if (job?.status !== "running") return;
+    try {
+      const response = (await chrome.runtime.sendMessage({
+        type: "toolkit:cancel-job",
+        jobId: job.id,
+      })) as { error?: string };
+      if (response.error) throw new Error(response.error);
+    } catch (cause) {
+      cancelRequestedRef.current = false;
+      setCancelling(false);
+      setError(cause instanceof Error ? cause.message : "Không thể hủy kiểm tra.");
     }
   }
 
@@ -633,7 +739,7 @@ function App() {
     );
 
   return (
-    <main className="popup">
+    <main className={`popup${activeTab === "password" ? " has-password-tab" : ""}`}>
       <header className="popup-header">
         <div className="popup-brand">
           <img src="/icons/icon-32.png" width="24" height="24" alt="" />
@@ -655,10 +761,19 @@ function App() {
             </span>
           </button>
         </div>
+        <button type="button" role="switch" className={`popup-theme-toggle is-${theme}`}
+          aria-checked={theme === "dark"} aria-label="Giao diện tối"
+          title={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+          disabled={themeBusy} onClick={() => void toggleTheme()}>
+          <Sun size={12} aria-hidden="true" />
+          <Moon size={12} aria-hidden="true" />
+          <span className="popup-theme-thumb" aria-hidden="true" />
+        </button>
         <a className="popup-settings" href="options.html" target="_blank" rel="noreferrer">
           <Settings2 size={16} /> Cài đặt
         </a>
       </header>
+      {themeError && <p role="alert" className="popup-theme-error">{themeError}</p>}
       <nav className="popup-tabs" role="tablist" aria-label="Chức năng">
         <button
           type="button"
@@ -712,15 +827,17 @@ function App() {
             <div className="check-host-mode-tabs" role="tablist" aria-label="Kiểu kiểm tra">
               {toolOrder.map(id => {
                 if (id === "whois") {
+                  const selected = !showIpCalculator && tool === "whois";
                   return (
                     <button
                       type="button"
                       role="tab"
                       key="whois"
-                      aria-selected={tool === "whois"}
+                      aria-selected={selected}
                       disabled={busy}
-                      className={tool === "whois" ? "is-selected" : ""}
+                      className={selected ? "is-selected" : ""}
                       onClick={() => {
+                        setShowIpCalculator(false);
                         setTool("whois");
                         setError("");
                         setRecord(null);
@@ -731,7 +848,7 @@ function App() {
                   );
                 }
                 const item = checkHostModeDetails[id];
-                const selected = tool === "check_host" && checkHostMode === id;
+                const selected = !showIpCalculator && tool === "check_host" && checkHostMode === id;
                 return (
                   <button
                     type="button"
@@ -741,6 +858,7 @@ function App() {
                     disabled={busy}
                     className={selected ? "is-selected" : ""}
                     onClick={() => {
+                      setShowIpCalculator(false);
                       setCheckHostMode(id);
                       setTool("check_host");
                       setError("");
@@ -751,8 +869,98 @@ function App() {
                   </button>
                 );
               })}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={showIpCalculator}
+                className={showIpCalculator ? "is-selected" : ""}
+                onClick={() => {
+                  setShowIpCalculator(true);
+                  setError("");
+                  setRecord(null);
+                }}
+              >
+                <strong>IP Subnet</strong>
+              </button>
             </div>
 
+            {showIpCalculator ? (
+              <section className="ip-subnet-calculator" aria-label="Tính toán subnet IPv4">
+                <div className="ip-subnet-input-row">
+                  <div>
+                    <label htmlFor="ip-subnet-input">IPv4 / địa chỉ mạng</label>
+                    <input
+                        id="ip-subnet-input"
+                        type="text"
+                        inputMode="text"
+                        placeholder="192.168.1.10 hoặc 192.168.1.10/24"
+                        value={ipCalculatorInput}
+                        onChange={event => setIpCalculatorInput(event.target.value)}
+                        onKeyDown={event => { if (event.key === "Enter") calculateSubnet(); }}
+                      />
+                  </div>
+                  <div>
+                    <label htmlFor="ip-subnet-prefixes">CIDR nhanh (có thể nhập nhiều)</label>
+                    <input
+                      id="ip-subnet-prefixes"
+                      type="text"
+                      inputMode="text"
+                      placeholder="24 25 26"
+                      value={ipCalculatorPrefixes}
+                      onChange={event => setIpCalculatorPrefixes(event.target.value)}
+                      onKeyDown={event => { if (event.key === "Enter") calculateSubnet(); }}
+                    />
+                  </div>
+                  <div className="ip-subnet-prefix-shortcuts" aria-label="CIDR phổ biến">
+                    {[24, 25, 26].map(prefix => (
+                      <button key={prefix} type="button" onClick={() => {
+                        const values = ipCalculatorPrefixes.split(/[\s,;]+/).filter(Boolean);
+                        const value = String(prefix);
+                        setIpCalculatorPrefixes(values.includes(value) ? values.filter(item => item !== value).join(" ") : [...values, value].join(" "));
+                      }}>/{prefix}</button>
+                    ))}
+                  </div>
+                  <div className="ip-subnet-calculate-action">
+                    <button type="button" className="inline-check" onClick={calculateSubnet}>
+                      Tính subnet <ArrowRight size={14} />
+                    </button>
+                  </div>
+                </div>
+                <p className="ip-subnet-hint">Nhập một IPv4, sau đó nhập một hoặc nhiều prefix CIDR, ví dụ 24 25 26 để so sánh nhanh.</p>
+                {ipCalculatorError && <p className="ip-subnet-error" role="alert">{ipCalculatorError}</p>}
+                {ipCalculatorResults.length > 0 && (
+                  <div className="ip-subnet-result" aria-live="polite">
+                    <div className="ip-subnet-result-heading">
+                      <strong>{ipCalculatorResults.length > 1 ? `${ipCalculatorResults.length} phương án subnet` : "Kết quả subnet"}</strong>
+                      <button type="button" onClick={() => void copySubnetResult()}>
+                        <ClipboardCopy size={14} /> {ipCalculatorCopied ? "Đã sao chép" : "Sao chép"}
+                      </button>
+                    </div>
+                    <div className="ip-subnet-result-cards">
+                      {ipCalculatorResults.map(result => (
+                        <article className="ip-subnet-result-card" key={result.prefix}>
+                          <div className="ip-subnet-result-line ip-subnet-result-line-primary">
+                            <div><span>IP / CIDR</span><strong>{result.address}/{result.prefix}</strong></div>
+                            <div><span>Subnet mask</span><strong>{result.subnetMask}</strong></div>
+                            <div><span>Network</span><strong>{result.network}</strong></div>
+                            <div><span>Broadcast</span><strong>{result.broadcast}</strong></div>
+                          </div>
+                          <div className="ip-subnet-result-line ip-subnet-result-line-secondary">
+                            <div className="ip-subnet-host-range"><span>Dải host</span><strong>{result.firstHost} – {result.lastHost}</strong></div>
+                            <div><span>Tổng IP</span><strong>{result.totalAddresses.toLocaleString("vi-VN")}</strong></div>
+                            <div><span>Host dùng được</span><strong>{result.usableHosts.toLocaleString("vi-VN")}</strong></div>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                    {ipCalculatorResults.length === 1 && (
+                      <p className="ip-subnet-meta">Wildcard: {ipCalculatorResults[0].wildcardMask} · Lớp {ipCalculatorResults[0].addressClass} · {ipCalculatorResults[0].scope}</p>
+                    )}
+                  </div>
+                )}
+              </section>
+            ) : (
+            <>
             <div className="check-host-target-card">
               {/* <label htmlFor="target">
                 {checkHostMode === "http" ? "DOMAIN HOẶC URL" : checkHostMode === "ip_info" ? "ĐỊA CHỈ IP" : "DOMAIN HOẶC IP"}
@@ -771,12 +979,14 @@ function App() {
                 />
                 <button
                   type="button"
-                  className="inline-check"
-                  disabled={busy}
-                  onClick={() => void run(tool === "whois" ? "whois" : "check_host")}
+                  className={`inline-check${busy ? " is-cancel" : ""}`}
+                  disabled={cancelling}
+                  aria-label={busy ? "Hủy kiểm tra đang chạy" : "Bắt đầu kiểm tra"}
+                  onClick={() => busy ? void cancelCheck() : void run(tool === "whois" ? "whois" : "check_host")}
                 >
-                  {busy ? (tool === "whois" ? "Đang tra cứu..." : "Đang chạy...") : tool === "whois" ? "Tra cứu" : "Kiểm tra"}{" "}
-                  <ArrowRight size={14} />
+                  {busy
+                    ? <><X size={15} /> {cancelling ? "Đang hủy..." : "Hủy"}</>
+                    : <>{tool === "whois" ? "Tra cứu" : "Kiểm tra"} <ArrowRight size={14} /></>}
                 </button>
               </div>
               {tool === "whois" && <p className="whois-hint">Bôi đen tên miền, nhấn chuột phải và chọn “Tra cứu WHOIS nhanh”.</p>}
@@ -881,6 +1091,7 @@ function App() {
             </div>
 
             {toolOutput(["check_host", "whois"])}
+            </>)}
           </section>
 
           {isServicePage && (

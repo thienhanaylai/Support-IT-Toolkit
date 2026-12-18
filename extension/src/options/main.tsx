@@ -40,6 +40,7 @@ import {
   parseConfigBackup,
 } from "../services/configBackup";
 import { hasPortalAccess, removePortalAccess, requestPortalAccess } from "../services/portalAccess";
+import { validPortalAutofillOrder, type PortalAutofillStep } from "../services/portalAutofill";
 import { hasWebAccess } from "../services/permissions";
 import { defaultToolOrder, toolButtonLabels, type ToolButtonId } from "../services/toolOrder";
 import { downloadReport } from "../services/report";
@@ -93,6 +94,14 @@ const optionsTabs: Array<{ id: OptionsTab; label: string }> = [
   { id: "portal-access", label: "Quyền truy cập" },
   { id: "history", label: "Lịch sử" },
 ];
+const autofillLabels: Record<PortalAutofillStep, { title: string; detail: string }> = {
+  template: { title: "Template / OS", detail: "Mặc định tắt. Khi tắt, chỉ kiểm tra và cảnh báo nếu Template khác." },
+  vmName: { title: "Tên VM", detail: "Điền tên từ dịch vụ đã sao chép trên cả hai trang Tạo Computing." },
+  deployment: { title: "Cấu hình triển khai", detail: "Trang nâng cao: chọn cấu hình, reservation và Disk pool." },
+  resources: { title: "CPU / RAM / Internet", detail: "Điền thông số tài nguyên đã sao chép từ trang Dịch vụ." },
+  disk: { title: "Disk", detail: "Chọn loại Disk và dung lượng." },
+  cloneFull: { title: "Hình thức Clone: Full", detail: "Chuyển sang Full ở bước cuối sau khi đã điền tài nguyên." },
+};
 
 function initialOptionsTab(): OptionsTab {
   const value = location.hash.slice(1);
@@ -108,6 +117,8 @@ function App() {
   const [toolOrderSaved, setToolOrderSaved] = useState(false);
   const [toolOrderError, setToolOrderError] = useState("");
   const [draggedTool, setDraggedTool] = useState<ToolButtonId | null>(null);
+  const [draggedAutofill, setDraggedAutofill] = useState<PortalAutofillStep | null>(null);
+  const [autofillOrderError, setAutofillOrderError] = useState("");
   const [dropTarget, setDropTarget] = useState<{ id: ToolButtonId; position: "before" | "after" } | null>(null);
   const [history, setHistory] = useState<CheckRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -393,12 +404,26 @@ function App() {
     applyTheme(theme);
   }
 
-  function updateAutofill(key: keyof Settings["portalAutofill"], checked: boolean) {
+  function updateAutofill(key: PortalAutofillStep, checked: boolean) {
     setSaved(false);
     setSettings(current => ({
       ...current,
       portalAutofill: { ...current.portalAutofill, [key]: checked },
     }));
+  }
+
+  function moveAutofill(source: PortalAutofillStep, target: PortalAutofillStep, after = false) {
+    const order = settings.portalAutofill.order.filter(step => step !== source);
+    const index = order.indexOf(target);
+    if (index < 0 || source === target) return;
+    order.splice(index + (after ? 1 : 0), 0, source);
+    if (!validPortalAutofillOrder(order)) {
+      setAutofillOrderError("Portal cần Template → Cấu hình triển khai → Tài nguyên → Disk → Clone. Có thể chuyển Tên VM đến bất kỳ vị trí nào.");
+      return;
+    }
+    setAutofillOrderError("");
+    setSaved(false);
+    setSettings(current => ({ ...current, portalAutofill: { ...current.portalAutofill, order } }));
   }
 
   function updatePortalTabGroup(key: keyof Settings["portalTabGroup"], checked: boolean) {
@@ -677,82 +702,52 @@ function App() {
               <div className="options-autofill-heading">
                 <strong id="options-autofill-title">Tự động điền khi dán cấu hình VM</strong>
                 <small>
-                  Áp dụng cho nút <strong>Dán cấu hình</strong> trên trang Tạo Computing. Khu vực luôn chỉ được đối chiếu,
-                  không tự đổi.
+                  Áp dụng cho nút <strong>Dán cấu hình</strong> trên trang Tạo Computing. Kéo Tên VM hoặc dùng mũi tên
+                  để đổi vị trí điền; các bước khác phải giữ thứ tự an toàn của Portal. Bỏ chọn để không điền mục đó.
+                  Khu vực luôn chỉ được đối chiếu, không tự đổi.
                 </small>
               </div>
-              <label className="options-toggle" htmlFor="autofill-template">
-                <span>
-                  <strong>Template / OS</strong>
-                  <small>Mặc định tắt. Khi tắt, extension chỉ kiểm tra và cảnh báo nếu Template khác.</small>
-                </span>
-                <input
-                  id="autofill-template"
-                  type="checkbox"
-                  checked={settings.portalAutofill.template}
-                  onChange={event => updateAutofill("template", event.target.checked)}
-                />
-              </label>
-              <label className="options-toggle" htmlFor="autofill-vm-name">
-                <span>
-                  <strong>Tên VM</strong>
-                  <small>Chỉ áp dụng cho trang Tạo Computing nâng cao.</small>
-                </span>
-                <input
-                  id="autofill-vm-name"
-                  type="checkbox"
-                  checked={settings.portalAutofill.vmName}
-                  onChange={event => updateAutofill("vmName", event.target.checked)}
-                />
-              </label>
-              <label className="options-toggle" htmlFor="autofill-resources">
-                <span>
-                  <strong>CPU / RAM / Internet</strong>
-                  <small>Điền thông số tài nguyên đã sao chép từ trang Dịch vụ.</small>
-                </span>
-                <input
-                  id="autofill-resources"
-                  type="checkbox"
-                  checked={settings.portalAutofill.resources}
-                  onChange={event => updateAutofill("resources", event.target.checked)}
-                />
-              </label>
-              <label className="options-toggle" htmlFor="autofill-disk">
-                <span>
-                  <strong>Disk</strong>
-                  <small>Chọn loại Disk và dung lượng.</small>
-                </span>
-                <input
-                  id="autofill-disk"
-                  type="checkbox"
-                  checked={settings.portalAutofill.disk}
-                  onChange={event => updateAutofill("disk", event.target.checked)}
-                />
-              </label>
-              <label className="options-toggle" htmlFor="autofill-deployment">
-                <span>
-                  <strong>Cấu hình triển khai</strong>
-                  <small>Trang nâng cao: chọn cấu hình, reservation và Disk pool.</small>
-                </span>
-                <input
-                  id="autofill-deployment"
-                  type="checkbox"
-                  checked={settings.portalAutofill.deployment}
-                  onChange={event => updateAutofill("deployment", event.target.checked)}
-                />
-              </label>
-              <label className="options-toggle" htmlFor="autofill-clone-full">
-                <span>
-                  <strong>Hình thức Clone: Full</strong>
-                  <small>Chuyển sang Full ở bước cuối sau khi đã điền tài nguyên.</small>
-                </span>
-                <input
-                  id="autofill-clone-full"
-                  type="checkbox"
-                  checked={settings.portalAutofill.cloneFull}
-                  onChange={event => updateAutofill("cloneFull", event.target.checked)}
-                />
-              </label>
+              <ol className="autofill-order-list" aria-label="Thứ tự tự động điền cấu hình VM">
+                {settings.portalAutofill.order.map((step, index) => (
+                  <li key={step} draggable
+                    className={draggedAutofill === step ? "is-dragging" : ""}
+                    onDragStart={event => {
+                      if ((event.target as HTMLElement).closest('input, button')) { event.preventDefault(); return; }
+                      setDraggedAutofill(step);
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", step);
+                    }}
+                    onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }}
+                    onDrop={event => {
+                      event.preventDefault();
+                      const source = draggedAutofill;
+                      if (source) {
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        moveAutofill(source, step, event.clientY > rect.top + rect.height / 2);
+                      }
+                      setDraggedAutofill(null);
+                    }}
+                    onDragEnd={() => setDraggedAutofill(null)}
+                  >
+                    <span className="tool-order-handle" aria-hidden="true"><GripVertical size={16} /></span>
+                    <label className="options-toggle" htmlFor={`autofill-${step === 'vmName' ? 'vm-name' : step === 'cloneFull' ? 'clone-full' : step}`}>
+                      <span><strong>{index + 1}. {autofillLabels[step].title}</strong><small>{autofillLabels[step].detail}</small></span>
+                      <input id={`autofill-${step === 'vmName' ? 'vm-name' : step === 'cloneFull' ? 'clone-full' : step}`}
+                        type="checkbox" checked={settings.portalAutofill[step]}
+                        onChange={event => updateAutofill(step, event.target.checked)} />
+                    </label>
+                    <div className="autofill-move">
+                      <button type="button" aria-label={`Đưa ${autofillLabels[step].title} lên`}
+                        disabled={index === 0}
+                        onClick={() => moveAutofill(step, settings.portalAutofill.order[index - 1])}>↑</button>
+                      <button type="button" aria-label={`Đưa ${autofillLabels[step].title} xuống`}
+                        disabled={index === settings.portalAutofill.order.length - 1}
+                        onClick={() => moveAutofill(step, settings.portalAutofill.order[index + 1], true)}>↓</button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              {autofillOrderError && <span className="options-error" role="alert">{autofillOrderError}</span>}
             </div>
             <div className="options-autofill" role="group" aria-labelledby="options-tab-group-title">
               <div className="options-autofill-heading">

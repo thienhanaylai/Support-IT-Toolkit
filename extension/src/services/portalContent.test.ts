@@ -200,28 +200,27 @@ it('does not classify deployed Computing rows as deployment errors even when the
   dom.window.close()
 })
 
-it('places Copy configuration beside the Service attribute panel actions', async () => {
+it('restores the config copy button on the Service attribute panel', async () => {
   const sendMessage = vi.fn(async () => ({ config }))
   const dom = await execute(
     'https://portal.longvan.vn/cloud-service-manager/manager/cloud-service-detail.xhtml?id=1',
     `<div class="ui-panel">
       <div class="ui-panel-titlebar"><span>Nhóm thuộc tính</span><div class="ui-panel-actions"><button>Thêm</button></div></div>
       <div><table><tbody id="frm-info-service:componentInfoService:resourceBare_data"></tbody></table></div>
-    </div>`,
+    </div>
+    <div class="card"><div class="mb-1"><span>Computing</span><button>Triển khai</button></div></div>`,
     sendMessage,
   )
-  const button = dom.window.document.querySelector<HTMLButtonElement>('.it-toolkit-portal-button')!
-  expect(button.textContent).toBe('Sao chép thông số')
-  expect(button.closest('.ui-panel-actions')).not.toBeNull()
-  expect(button.closest('.it-toolkit-service-topbar')).toBeNull()
-  button.click()
-  await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: 'toolkit:copy-vm-config' }))
-  await vi.waitFor(() => expect(dom.window.document.querySelector('.it-toolkit-portal-status')?.textContent).toContain('2 Core'))
-  expect(dom.window.document.querySelector('.it-toolkit-portal-status')?.textContent)
-    .toContain('OS: Windows Server 2022 Standard (64-bit) (118498)')
-  expect(dom.window.document.querySelector('.it-toolkit-portal-status')?.textContent)
-    .toContain('Site Provider: HCM (106066)')
-  expect(dom.window.document.querySelector('.it-toolkit-service-status')?.parentElement?.classList.contains('ui-panel')).toBe(true)
+  const document = dom.window.document
+  const copyConfigButton = document.querySelector<HTMLButtonElement>('.it-toolkit-config-copy-button')
+  expect(copyConfigButton?.textContent).toBe('Sao chép thông số')
+  expect(copyConfigButton?.closest('.ui-panel-actions')).not.toBeNull()
+  expect(document.querySelector('.it-toolkit-resource-copy-button')).toBeNull()
+  expect(document.body.textContent).not.toContain('Copy tài nguyên')
+  const compare = document.querySelector<HTMLButtonElement>('.it-toolkit-service-compare-button')
+  expect(compare?.textContent).toBe('So sánh tài nguyên')
+  expect(compare?.nextElementSibling?.textContent).toBe('Triển khai')
+  expect(document.querySelector('.it-toolkit-service-status')?.parentElement?.classList.contains('ui-panel')).toBe(true)
   dom.window.dispatchEvent(new dom.window.Event('pagehide'))
   dom.window.close()
 })
@@ -233,7 +232,7 @@ it('places quick and advanced VM copy buttons in the Information heading', async
   const dom = await execute(
     'https://portal.longvan.vn/computing-manager/manager/computing/computing_detail.xhtml?id=1',
     `<form id="frmMain"><div class="card">
-      <div class="mb-1"><span>Thông tin</span></div>
+      <div class="mb-1"><span>Thông tin</span><a href="#">Đồng bộ</a></div>
       <div class="mb-1"><span>Tài nguyên</span><a>Theo dõi tài nguyên</a><button>Đồng bộ</button></div>
       <div class="ui-g-12">Tên computing: <span class="FontBold">COMPUTING-A</span></div>
     </div></form>`,
@@ -242,20 +241,107 @@ it('places quick and advanced VM copy buttons in the Information heading', async
   )
   const button = dom.window.document.querySelector<HTMLButtonElement>('.it-toolkit-vm-info-copy-quick')!
   const advanced = dom.window.document.querySelector<HTMLButtonElement>('.it-toolkit-vm-info-copy-advanced')!
-  expect(button.textContent).toBe('Copy nhanh')
+  expect(button.textContent).toBe('Copy VM')
   expect(advanced.textContent).toBe('Copy nâng cao')
-  const compareButton = dom.window.document.querySelector<HTMLButtonElement>('.it-toolkit-resource-compare-button')!
-  expect(compareButton.textContent).toBe('So sánh tài nguyên')
-  expect(compareButton.closest('.mb-1')?.textContent).toContain('Tài nguyên')
-  expect(compareButton.closest('.it-toolkit-vm-info-copy')).toBeNull()
+  expect([...button.closest('.mb-1')!.children].map(node => node.textContent))
+    .toEqual(['Thông tin', 'Đồng bộ', 'Copy VMCopy nâng cao'])
+  expect(dom.window.document.querySelector('.it-toolkit-resource-compare-button')).toBeNull()
+  expect(dom.window.document.querySelector('.it-toolkit-resource-copy-button')).toBeNull()
   expect(button.closest('.mb-1')?.textContent).toContain('Thông tin')
   button.click()
   await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: 'toolkit:get-current-vm-info' }))
   await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(text))
-  await vi.waitFor(() => expect(button.textContent).toBe('✓ Đã sao chép'))
+  await vi.waitFor(() => expect(button.textContent).toBe('✓ Đã copy'))
   expect(button.classList.contains('is-copied')).toBe(true)
   expect(dom.window.document.querySelector('.it-toolkit-vm-info-copy-status')?.textContent)
     .toContain('Đã sao chép COMPUTING-A')
+  await new Promise(resolve => dom.window.setTimeout(resolve, 1100))
+  await vi.waitFor(() => expect(button.textContent).toBe('Copy VM'))
+  expect(button.classList.contains('is-copied')).toBe(false)
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'))
+  dom.window.close()
+})
+
+it('copies each visible Computing field separately without reading hidden editors', async () => {
+  const writeText = vi.fn(async () => {})
+  const dom = await execute(
+    'https://portal.longvan.vn/computing-manager/manager/computing/computing_detail.xhtml?id=1',
+    `<form id="frmMain"><div class="card">
+      <div class="mb-1"><span>Thông tin</span><a>Đồng bộ</a></div>
+      <div class="ui-g-12">Tên computing: <span class="ui-inplace">
+        <span class="ui-inplace-display"><span class="FontBold">compute-1</span></span>
+        <span class="ui-inplace-content" hidden><input value="HIDDEN-NAME"></span></span></div>
+      <div class="ui-g-12">Tên VM: <span class="FontBold">vm-1</span></div>
+      <div class="ui-g-12">VMID: <span class="FontBold">vm-123</span></div>
+      <div class="ui-g-12">Username: <span class="FontBold">administrator</span></div>
+      <div class="ui-g-12">Password: <span class="FontBold">visible-secret</span></div>
+      <div class="ui-g-12">VMP: <a>vmp-1</a></div>
+      <div class="ui-g-12">ResourcePool: <a>pool-1</a></div>
+    </div></form>`,
+    vi.fn(async () => ({})),
+    writeText,
+  )
+  for (const [label, value] of [
+    ['Tên computing', 'compute-1'],
+    ['Tên VM', 'vm-1'],
+    ['VMID', 'vm-123'],
+    ['Username', 'administrator'],
+    ['Password', 'visible-secret'],
+    ['VMP', 'vmp-1'],
+    ['ResourcePool', 'pool-1'],
+  ]) {
+    const button = dom.window.document.querySelector<HTMLButtonElement>(
+      `.it-toolkit-vm-field-copy[aria-label="Sao chép ${label}"]`,
+    )
+    expect(button, label).not.toBeNull()
+    button!.click()
+    await vi.waitFor(() => expect(writeText).toHaveBeenLastCalledWith(value))
+    await vi.waitFor(() => expect(button!.textContent).toBe('✓'))
+  }
+  expect(writeText).toHaveBeenCalledTimes(7)
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'))
+  dom.window.close()
+})
+
+it('does not copy a masked Computing password', async () => {
+  const writeText = vi.fn(async () => {})
+  const dom = await execute(
+    'https://portal.longvan.vn/computing-manager/manager/computing/computing_detail.xhtml?id=1',
+    `<form id="frmMain"><div class="card">
+      <div class="mb-1"><span>Thông tin</span></div>
+      <div class="ui-g-12">Password: <span class="FontBold">=D****eK</span></div>
+    </div></form>`,
+    vi.fn(async () => ({})),
+    writeText,
+  )
+  dom.window.document.querySelector<HTMLButtonElement>('.it-toolkit-vm-field-copy')!.click()
+  await vi.waitFor(() => expect(dom.window.document.querySelector('.it-toolkit-vm-info-copy-status')?.textContent)
+    .toContain('Password đang bị che'))
+  expect(writeText).not.toHaveBeenCalled()
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'))
+  dom.window.close()
+})
+
+it('copies a Password input only after it has been revealed', async () => {
+  const writeText = vi.fn(async () => {})
+  const dom = await execute(
+    'https://portal.longvan.vn/computing-manager/manager/computing/computing_detail.xhtml?id=1',
+    `<form id="frmMain"><div class="card">
+      <div class="mb-1"><span>Thông tin</span></div>
+      <div class="ui-g-12">Password: <input type="password" value="secret-123"></div>
+    </div></form>`,
+    vi.fn(async () => ({})),
+    writeText,
+  )
+  const button = dom.window.document.querySelector<HTMLButtonElement>('.it-toolkit-vm-field-copy')!
+  button.click()
+  await vi.waitFor(() => expect(dom.window.document.querySelector('.it-toolkit-vm-info-copy-status')?.textContent)
+    .toContain('Password đang bị che'))
+  expect(writeText).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(button.disabled).toBe(false), { timeout: 2500 })
+  dom.window.document.querySelector<HTMLInputElement>('input[type="password"]')!.type = 'text'
+  button.click()
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('secret-123'))
   dom.window.dispatchEvent(new dom.window.Event('pagehide'))
   dom.window.close()
 })
@@ -402,10 +488,15 @@ it('fills the Portal OTP field from the matching Long Van Authenticator', async 
   )
   const input = dom.window.document.querySelector<HTMLInputElement>('#portal-otp')!
   const tools = dom.window.document.querySelector<HTMLElement>('.it-toolkit-otp-tools')!
-  expect(tools.parentElement).toBe(input.parentElement)
-  expect(tools.nextElementSibling).toBe(input)
+  const label = dom.window.document.querySelector('label[for="portal-otp"]')!
+  const inputRow = dom.window.document.querySelector<HTMLElement>('.it-toolkit-otp-input-row')!
+  expect(tools.parentElement).toBe(inputRow)
+  expect(input.parentElement).toBe(inputRow)
+  expect(label.parentElement).not.toBe(inputRow)
+  expect(label.nextElementSibling).toBe(inputRow)
+  expect([...inputRow.children]).toEqual([input, tools])
   expect(tools.closest('.it-toolkit-otp-anchor')).toBeNull()
-  expect(tools.parentElement?.classList.contains('it-toolkit-otp-layout')).toBe(true)
+  expect(inputRow.classList.contains('it-toolkit-otp-input-row')).toBe(true)
   const onInput = vi.fn()
   const onChange = vi.fn()
   input.addEventListener('input', onInput)
@@ -807,6 +898,62 @@ it('handles an invalidated extension context without an uncaught error', async (
   await vi.waitFor(() => expect(dom.window.document.querySelector('.it-toolkit-portal-status')?.textContent)
     .toContain('refresh trang Portal'))
   expect(dom.window.document.querySelector('.it-toolkit-portal-status')?.classList.contains('is-error')).toBe(true)
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'))
+  dom.window.close()
+})
+
+it('compares the Service package with the Computing table on the Service page', async () => {
+  const sendMessage = vi.fn(async () => ({ config }))
+  const dom = await execute(
+    'https://portal.longvan.vn/cloud-service-manager/manager/cloud-service-detail.xhtml?id=1',
+    `<div class="ui-panel">
+      <div class="ui-panel-titlebar"><span>Nhóm thuộc tính</span><div class="ui-panel-actions"></div></div>
+      <div><table><tbody id="frm-info-service:componentInfoService:resourceBare_data">
+        <tr><td><div class="ui-cell-editor-output"><span>#CORE</span></div></td>
+          <td><div class="ui-cell-editor-output">6 Core</div></td></tr>
+        <tr><td><div class="ui-cell-editor-output"><span>#RAM</span></div></td>
+          <td><div class="ui-cell-editor-output">16 GB</div></td></tr>
+        <tr><td><div class="ui-cell-editor-output"><span>#NVME_STORAGE</span></div></td>
+          <td><div class="ui-cell-editor-output">100 GB</div></td></tr>
+      </tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="mb-1"><span>Computing</span><button>Triển khai</button></div>
+      <table>
+        <thead><tr><th>Tên</th><th>Mô tả</th><th>Tài nguyên</th><th>Power State</th></tr></thead>
+        <tbody><tr>
+          <td><a>NguyenVanNi-20.358368.7341</a></td>
+          <td></td>
+          <td><span>6 CORE</span><span>16384 MB</span><span>100 G</span></td>
+          <td>ON</td>
+        </tr><tr>
+          <td><a>MayThieu-20.999.1111</a></td>
+          <td></td>
+          <td><span>4 CORE</span><span>8192 MB</span><span>50 G</span></td>
+          <td>ON</td>
+        </tr></tbody>
+      </table>
+    </div>`,
+    sendMessage,
+  )
+  const compare = dom.window.document.querySelector<HTMLButtonElement>('.it-toolkit-service-compare-button')!
+  expect(compare.textContent).toBe('So sánh tài nguyên')
+  compare.click()
+  const overlay = await vi.waitFor(() => {
+    const node = dom.window.document.querySelector('.it-toolkit-resource-compare-overlay')
+    expect(node).not.toBeNull()
+    return node!
+  })
+  expect(overlay.textContent).toContain('NguyenVanNi-20.358368.7341')
+  expect(overlay.textContent).toContain('dv: 6 core, 16 gb ram, 100 gb disk')
+  expect(overlay.textContent).toContain('computing: 6 core, 16 gb ram, 100 gb disk')
+  expect(dom.window.document.querySelector('.it-toolkit-compare-line')?.textContent)
+    .toBe('dv: 6 core, 16 gb ram, 100 gb disk -> computing: 6 core, 16 gb ram, 100 gb disk')
+  expect(dom.window.document.querySelector('.it-toolkit-compare-copy')).not.toBeNull()
+  expect(dom.window.document.querySelector('.it-toolkit-compare-state')?.textContent).toBe('Khớp')
+  expect(dom.window.document.querySelectorAll('.it-toolkit-compare-row')).toHaveLength(2)
+  expect([...dom.window.document.querySelectorAll('.it-toolkit-compare-row small')].map(node => node.textContent))
+    .toContain('Thiếu 2 core, Thiếu 8 gb ram, Thiếu 50 gb disk')
   dom.window.dispatchEvent(new dom.window.Event('pagehide'))
   dom.window.close()
 })

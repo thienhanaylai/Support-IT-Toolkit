@@ -6,32 +6,35 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { passwordOptionsKey, passwordRecentKey } from '../services/passwordGenerator'
 import { PasswordGenerator } from './PasswordGenerator'
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = '' })
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = '' })
 
-it('copies generated passwords and keeps only the three most recent in session storage', async () => {
+it('keeps every generated password with its creation time and shows history immediately', async () => {
   document.body.innerHTML = '<div id="root"></div>'
-  const set = vi.fn(async (_value: Record<string, string[]>) => {})
+  const localValues: Record<string, unknown> = {}
+  const localSet = vi.fn(async (value: Record<string, unknown>) => { Object.assign(localValues, value) })
   const writeText = vi.fn(async (_value: string) => {})
   vi.stubGlobal('chrome', { storage: {
-    session: { get: vi.fn(async () => ({})), set },
-    local: { get: vi.fn(async () => ({})), set: vi.fn(async () => {}) },
+    session: { get: vi.fn(async () => ({})), set: vi.fn(async () => {}), remove: vi.fn(async () => {}) },
+    local: { get: vi.fn(async () => localValues), set: localSet },
   } })
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
   const root = createRoot(document.getElementById('root')!)
   await act(async () => root.render(<PasswordGenerator />))
 
   const generate = () => document.querySelector<HTMLButtonElement>('.password-generate')!
-  for (let index = 0; index < 4; index++) {
+  for (let index = 0; index < 6; index++) {
     await act(async () => generate().click())
   }
-  await vi.waitFor(() => expect(set).toHaveBeenCalledTimes(4))
-  const lastSaved = set.mock.calls.at(-1)![0]
-  expect(lastSaved[passwordRecentKey]).toHaveLength(3)
-  expect(document.querySelector('.password-recent')).toBeNull()
-  const history = document.querySelector<HTMLButtonElement>('.password-history-toggle')!
-  expect(history.textContent).toContain('Lịch sử (3)')
-  await act(async () => history.click())
-  expect(document.querySelectorAll('.password-recent>div')).toHaveLength(3)
+  await vi.waitFor(() => expect(localValues[passwordRecentKey]).toHaveLength(6))
+  const savedHistory = localValues[passwordRecentKey] as Array<{ password: string; createdAt: string }>
+  expect(savedHistory).toHaveLength(6)
+  expect(savedHistory[0].createdAt)
+    .toMatch(/^\d{4}-\d\d-\d\dT/)
+  expect(document.querySelectorAll('.password-recent>div')).toHaveLength(6)
+  expect(document.querySelector('.password-history-toggle')).toBeNull()
+  expect(document.querySelector('.password-recent')?.textContent).toContain('LỊCH SỬ TẠO MẬT KHẨU (6)')
+  expect(document.querySelector('.password-recent small')?.textContent).toMatch(/\d{1,2}:\d\d:\d\d/)
   expect(document.querySelector('.password-result code')?.textContent).not.toMatch(/^•+$/)
   expect([...document.querySelectorAll('.password-recent code')].every((node) => !/^•+$/.test(node.textContent ?? ''))).toBe(true)
 
@@ -44,30 +47,48 @@ it('copies generated passwords and keeps only the three most recent in session s
   expect((writeText.mock.calls[0][0].match(/[^A-Za-z0-9]/g) ?? [])).toHaveLength(3)
   expect(copy.textContent).toContain('Đã chép')
   await act(async () => root.unmount())
+
+  const reopenedRoot = createRoot(document.getElementById('root')!)
+  await act(async () => reopenedRoot.render(<PasswordGenerator />))
+  await vi.waitFor(() => expect(document.querySelectorAll('.password-recent>div')).toHaveLength(6))
+  expect(document.querySelector('.password-recent')?.textContent).toContain('LỊCH SỬ TẠO MẬT KHẨU (6)')
+  await act(async () => reopenedRoot.unmount())
 })
 
-it('restores at most three recent passwords from the current browser session', async () => {
+it('restores uncapped timestamped history and migrates legacy password entries', async () => {
   document.body.innerHTML = '<div id="root"></div>'
+  const legacyHistory = [
+    { password: 'one', createdAt: '2026-12-17T10:00:00.000Z' },
+    'legacy-password',
+    ...Array.from({ length: 8 }, (_, index) => ({ password: `pass-${index}`, createdAt: '2026-12-17T11:00:00.000Z' })),
+  ]
+  const sessionRemove = vi.fn(async () => {})
+  const localValues: Record<string, unknown> = {}
   vi.stubGlobal('chrome', { storage: {
     session: {
-      get: vi.fn(async () => ({ [passwordRecentKey]: ['one', 'two', 'three', 'four'] })),
+      get: vi.fn(async () => ({ [passwordRecentKey]: legacyHistory })),
       set: vi.fn(async () => {}),
+      remove: sessionRemove,
     },
-    local: { get: vi.fn(async () => ({})), set: vi.fn(async () => {}) },
+    local: {
+      get: vi.fn(async () => localValues),
+      set: vi.fn(async (value: Record<string, unknown>) => { Object.assign(localValues, value) }),
+    },
   } })
   const root = createRoot(document.getElementById('root')!)
   await act(async () => root.render(<PasswordGenerator />))
-  await vi.waitFor(() => expect(document.querySelector('.password-history-toggle')).not.toBeNull())
-  expect(document.querySelector('.password-recent')).toBeNull()
-  await act(async () => document.querySelector<HTMLButtonElement>('.password-history-toggle')!.click())
-  expect(document.querySelectorAll('.password-recent>div')).toHaveLength(3)
-  expect(document.body.textContent).not.toContain('four')
+  await vi.waitFor(() => expect(document.querySelectorAll('.password-recent>div')).toHaveLength(10))
+  await vi.waitFor(() => expect(localValues[passwordRecentKey]).toHaveLength(10))
+  expect(sessionRemove).toHaveBeenCalledWith(passwordRecentKey)
+  expect(document.body.textContent).toContain('legacy-password')
+  expect(document.querySelector('.password-recent')?.textContent).toContain('Thời gian cũ không được lưu')
+  expect(document.querySelector('.password-history-toggle')).toBeNull()
   await act(async () => root.unmount())
 })
 
 it('restores and saves the options used by quick password generation', async () => {
   document.body.innerHTML = '<div id="root"></div>'
-  const setOptions = vi.fn(async () => {})
+  const setOptions = vi.fn(async (_value: Record<string, unknown>) => {})
   vi.stubGlobal('chrome', { storage: {
     session: { get: vi.fn(async () => ({})), set: vi.fn(async () => {}) },
     local: {
@@ -88,7 +109,7 @@ it('restores and saves the options used by quick password generation', async () 
   const checks = [...document.querySelectorAll<HTMLInputElement>('.password-checks input')]
   expect(checks[2].checked).toBe(false)
   await act(async () => checks[2].click())
-  expect(setOptions).not.toHaveBeenCalled()
+  expect(setOptions.mock.calls.some(([value]) => passwordOptionsKey in value)).toBe(false)
   await act(async () => checks[3].click())
   await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>('.password-special-count input')?.value).toBe('4'))
   const specialCount = document.querySelector<HTMLInputElement>('.password-special-count input')!
@@ -106,14 +127,14 @@ it('restores and saves the options used by quick password generation', async () 
   expect(length.value).toBe('')
   await act(async () => document.querySelector<HTMLButtonElement>('.password-save-options')!.click())
   await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain('4 đến 128'))
-  expect(setOptions).not.toHaveBeenCalled()
+  expect(setOptions.mock.calls.some(([value]) => passwordOptionsKey in value)).toBe(false)
   await act(async () => {
     valueSetter.call(length, '32')
     length.dispatchEvent(new Event('input', { bubbles: true }))
   })
   expect(length.value).toBe('32')
   await act(async () => document.querySelector<HTMLButtonElement>('.password-save-options')!.click())
-  await vi.waitFor(() => expect(setOptions).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(setOptions.mock.calls.filter(([value]) => passwordOptionsKey in value)).toHaveLength(1))
   expect(setOptions).toHaveBeenLastCalledWith({
     [passwordOptionsKey]: expect.objectContaining({
       length: 32, specialCount: 6, uppercase: true, special: true, excludeChars: '0O',

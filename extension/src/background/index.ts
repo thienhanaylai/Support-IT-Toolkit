@@ -8,7 +8,12 @@ import {
   portalVmConfigKey,
 } from "../services/portalVmConfig";
 import { isPortalPageUrl, portalOriginPattern } from "../services/portalAccess";
-import { generatePassword, normalizePasswordOptions, passwordOptionsKey, passwordRecentKey } from "../services/passwordGenerator";
+import {
+  appendPasswordHistory,
+  generatePassword,
+  normalizePasswordOptions,
+  passwordOptionsKey,
+} from "../services/passwordGenerator";
 import { formatVMInfo, getVMInfoFromTab, isPortalVMUrl } from "../services/vmInfo";
 import { authenticatorRemainingSeconds, generateAuthenticatorCode, loadAuthenticatorEntries } from "../services/authenticator";
 import {
@@ -465,23 +470,15 @@ chrome.runtime.onMessage.addListener(
         respond({ error: "Chỉ có thể tạo nhanh mật khẩu tại trang Tạo computing." });
         return false;
       }
-      void Promise.all([
-        message.options === undefined
-          ? chrome.storage.local.get(passwordOptionsKey)
-          : Promise.resolve({ [passwordOptionsKey]: message.options }),
-        chrome.storage.session.get(passwordRecentKey),
-      ])
-        .then(async ([savedOptions, savedRecent]) => {
+      void (message.options === undefined
+        ? chrome.storage.local.get(passwordOptionsKey)
+        : Promise.resolve({ [passwordOptionsKey]: message.options }))
+        .then(async savedOptions => {
           const options = normalizePasswordOptions(savedOptions[passwordOptionsKey]);
           const password = generatePassword(options);
-          const current = Array.isArray(savedRecent[passwordRecentKey])
-            ? savedRecent[passwordRecentKey].filter((item: unknown): item is string => typeof item === "string")
-            : [];
           await Promise.all([
             chrome.storage.local.set({ [passwordOptionsKey]: options }),
-            chrome.storage.session.set({
-              [passwordRecentKey]: [password, ...current.filter(item => item !== password)].slice(0, 3),
-            }),
+            appendPasswordHistory({ password, createdAt: new Date().toISOString() }),
           ]);
           respond({ password, options });
         })

@@ -208,6 +208,7 @@ describe('context menu popup', () => {
       toolOrder: defaultToolOrder,
       portalAutofill: {
         template: false, vmName: true, resources: true, disk: true, deployment: true, cloneFull: true,
+        order: ['template', 'vmName', 'deployment', 'resources', 'disk', 'cloneFull'],
       },
       portalTabGroup: { enabled: true, collapsed: false },
     } })
@@ -348,15 +349,23 @@ describe('context menu popup', () => {
     }))
   })
 
-  it('generates a Portal password from saved options and keeps it in session history', async () => {
+  it('generates a Portal password and stores timestamped history persistently', async () => {
     type Listener = (
       message: { type?: string; options?: unknown },
       sender: { tab?: { id?: number; url?: string } },
       respond: (value: unknown) => void,
     ) => boolean | void
     const listeners: Listener[] = []
-    const set = vi.fn(async () => {})
-    const setLocal = vi.fn(async () => {})
+    const localValues: Record<string, unknown> = {
+      passwordGeneratorOptions: {
+        length: 12, specialCount: 3, numbers: true, lowercase: false, uppercase: false, special: false,
+        excludeEnabled: true, excludeChars: '012345678',
+      },
+    }
+    const sessionValues: Record<string, unknown> = { passwordGeneratorRecent: ['old-password'] }
+    const setLocal = vi.fn(async (value: Record<string, unknown>) => { Object.assign(localValues, value) })
+    const removeSession = vi.fn(async (key: string) => { delete sessionValues[key] })
+    const setSession = vi.fn(async () => {})
     vi.stubGlobal('chrome', {
       runtime: {
         onInstalled: { addListener: vi.fn() },
@@ -365,15 +374,13 @@ describe('context menu popup', () => {
       contextMenus: { create: vi.fn(), onClicked: { addListener: vi.fn() } },
       storage: {
         local: {
-          get: vi.fn(async () => ({ passwordGeneratorOptions: {
-            length: 12, specialCount: 3, numbers: true, lowercase: false, uppercase: false, special: false,
-            excludeEnabled: true, excludeChars: '012345678',
-          } })),
+          get: vi.fn(async () => ({ ...localValues })),
           set: setLocal,
         },
         session: {
-          get: vi.fn(async () => ({ passwordGeneratorRecent: ['old-password'] })),
-          set,
+          get: vi.fn(async () => ({ ...sessionValues })),
+          set: setSession,
+          remove: removeSession,
         },
       },
     })
@@ -398,9 +405,14 @@ describe('context menu popup', () => {
         excludeEnabled: true, excludeChars: '012345678',
       },
     })
-    expect(set).toHaveBeenCalledWith({
-      passwordGeneratorRecent: ['999999999999', 'old-password'],
-    })
+    await vi.waitFor(() => expect(localValues.passwordGeneratorRecent).toHaveLength(2))
+    expect(localValues.passwordGeneratorRecent).toEqual([
+      { password: '999999999999', createdAt: expect.any(String) },
+      { password: 'old-password', createdAt: '' },
+    ])
+    expect(localValues.passwordGeneratorRecentMigrated).toBe(true)
+    expect(removeSession).toHaveBeenCalledWith('passwordGeneratorRecent')
+    expect(setSession).not.toHaveBeenCalled()
 
     const denied = vi.fn()
     expect(listener(

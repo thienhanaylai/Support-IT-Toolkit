@@ -46,7 +46,7 @@ describe('checks survive closing the popup', () => {
     const { registerJobs } = await import('./jobs')
     registerJobs()
     expect((await send({ type: 'toolkit:start-job', request })).job?.status).toBe('running')
-    expect((await send({ type: 'toolkit:get-job' })).job?.protocol).toBe(4)
+    expect((await send({ type: 'toolkit:get-job' })).job?.protocol).toBe(5)
     await vi.waitFor(() => expect((stored.currentCheck as { progress: unknown[] }).progress).toHaveLength(1))
     expect((await send({ type: 'toolkit:get-job' })).job?.progress[0]?.text).toBe('Đang gửi yêu cầu 1/2')
     const record = { id: 'check-1', tool: 'HTTP Ping', result: { success: true } }
@@ -61,6 +61,25 @@ describe('checks survive closing the popup', () => {
     registerJobs()
     await send({ type: 'toolkit:start-job', request })
     expect((await send({ type: 'toolkit:start-job', request })).error).toContain('Đang có kiểm tra')
+  })
+
+  it('aborts the running check and persists a cancelled job', async () => {
+    let receivedSignal!: AbortSignal
+    runCheck.mockImplementation((_tool: unknown, _input: unknown, _count: unknown, _progress: unknown,
+      _tabId: unknown, _method: unknown, _recordType: unknown, _resolver: unknown, signal: AbortSignal) => {
+      receivedSignal = signal
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('The operation was aborted')), { once: true })
+      })
+    })
+    const { registerJobs } = await import('./jobs')
+    registerJobs()
+    const started = await send({ type: 'toolkit:start-job', request })
+    expect(started.job?.status).toBe('running')
+    expect(await send({ type: 'toolkit:cancel-job', jobId: 'job-1' })).toMatchObject({ cancelled: true })
+    expect(receivedSignal.aborted).toBe(true)
+    await vi.waitFor(() => expect((stored.currentCheck as { status: string }).status).toBe('cancelled'))
+    expect((stored.currentCheck as { error: string }).error).toBe('Đã hủy kiểm tra.')
   })
 
   it('marks a lost service-worker task as interrupted rather than leaving an endless spinner', async () => {

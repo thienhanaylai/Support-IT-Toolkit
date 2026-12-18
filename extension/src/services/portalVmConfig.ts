@@ -188,6 +188,7 @@ export async function pasteServiceConfigIntoDOM(
   // cannot see module imports, so this literal is the safe fallback.
   options: PortalAutofillOptions = {
     template: true, vmName: true, resources: true, disk: true, deployment: true, cloneFull: true,
+    order: ['template', 'vmName', 'deployment', 'resources', 'disk', 'cloneFull'],
   },
 ): Promise<PasteResult> {
   const applied: string[] = []
@@ -198,6 +199,22 @@ export async function pasteServiceConfigIntoDOM(
   const error = (message: string): PasteResult => result({ error: message })
   const advancedCreate = location.pathname.endsWith('/computing_create_plus.xhtml')
   let preserveAdvancedName = false
+  const order = Array.isArray(options.order) ? options.order : ['template', 'vmName', 'deployment', 'resources', 'disk', 'cloneFull']
+  let nameFilled = false
+  function fillNameBefore(step: string): void {
+    if (nameFilled || !options.vmName ||
+        order.indexOf('vmName') > (step === 'end' ? order.length : order.indexOf(step))) return
+    nameFilled = true
+    // Some standard Portal forms have no Name field; never block other configured fields.
+    if (!advancedCreate) {
+      const form = document.getElementById('frmMain')
+      const exists = [...(form?.querySelectorAll('label') ?? [])]
+        .some(node => (node.textContent ?? '').replace(/\*/g, '').trim().toLocaleLowerCase('vi-VN') === 'tên')
+      if (!exists) return
+    }
+    fillAdvancedName()
+    applied.push('Tên')
+  }
   const numbers = [config.cpu, config.ramGB, config.internetMbps, config.diskGB]
   if (numbers.some((value) => !Number.isSafeInteger(value) || value <= 0) ||
       !/^(?:[A-Z0-9]+_)*STORAGE$/.test(config.diskType) || config.diskType.length > 80) {
@@ -623,9 +640,9 @@ export async function pasteServiceConfigIntoDOM(
           return
         }
         try {
-          // PrimeFaces may replace frmMain after any later AJAX call. Keep the Name entered
-          // immediately after clone mode while still preserving the required operation order.
-          if (advancedCreate && preserveAdvancedName) fillAdvancedName()
+          // PrimeFaces may replace frmMain after any later AJAX call. Keep Name
+          // once its configured step has run, without moving that step earlier.
+          if (preserveAdvancedName) fillAdvancedName()
           resolve()
         } catch (cause) {
           reject(cause)
@@ -778,10 +795,7 @@ export async function pasteServiceConfigIntoDOM(
     // "Hình thức clone", whenever Template, deployment or resources change, so selecting
     // Full earlier is silently reset back to Linked. The Name is preserved through every
     // rerender and is re-applied after each AJAX update.
-    if (advancedCreate && options.vmName) {
-      fillAdvancedName()
-      applied.push('Tên')
-    }
+    fillNameBefore('template')
     // Apply Template first: changing OS rerenders the form, so resources must be filled afterwards.
     // It is opt-in because many users keep the current OS and only need the resources.
     if (config.os || config.osId) {
@@ -816,12 +830,14 @@ export async function pasteServiceConfigIntoDOM(
     }
     // On the advanced page, deployment configuration must be selected before resources.
     // Pick the first row whose service type matches the copied service.
+    fillNameBefore('deployment')
     if (advancedCreate && options.deployment) {
       await chooseDeployment()
       applied.push('Cấu hình triển khai')
     }
     // Template and deployment changes can replace the entire resource form.
     // Validate only after Portal has finished applying both choices.
+    fillNameBefore('resources')
     if (options.resources) {
       const missing = ['CPU', 'RAM', 'Internet'].filter((label) => !numberInput(label))
       if (missing.length) throw new Error(`Không tìm thấy ô ${missing.join(', ')} trong phần Tài nguyên.`)
@@ -853,6 +869,7 @@ export async function pasteServiceConfigIntoDOM(
       applied.push('Internet')
     }
 
+    fillNameBefore('disk')
     if (advancedCreate) {
       if (options.deployment) {
         const reservation = reservationSelect()
@@ -903,10 +920,12 @@ export async function pasteServiceConfigIntoDOM(
 
       // Full clone is the final change. Anything selected before Template, deployment,
       // reservation or disk is reverted to Linked when Portal rerenders the deployment panel.
+      fillNameBefore('cloneFull')
       if (options.cloneFull && cloneLabel()) {
         await chooseFullClone()
         applied.push('Hình thức clone: Full')
       }
+      fillNameBefore('end')
       return result()
     }
 
@@ -946,10 +965,12 @@ export async function pasteServiceConfigIntoDOM(
     // Full clone is always the final change, also on the standard create page.
     // Portal rerenders the deployment panel after every resource update and resets
     // the clone mode back to LINKED if it was chosen earlier.
+    fillNameBefore('cloneFull')
     if (options.cloneFull && cloneLabel()) {
       await chooseFullClone()
       applied.push('Hình thức clone: Full')
     }
+    fillNameBefore('end')
     return result()
   } catch (cause) {
     return error(cause instanceof Error ? cause.message : 'Không thể điền cấu hình vào Portal.')

@@ -163,6 +163,41 @@ a {
   outline: 2px solid #00a97a;
   outline-offset: 2px;
 }
+.popup-header { gap: 6px; padding-inline: 12px; }
+.popup-theme-toggle {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  width: 46px;
+  height: 26px;
+  margin-left: auto;
+  padding: 0 4px;
+  border: 1px solid #ffffff80;
+  border-radius: 999px;
+  background: #164d88;
+  color: #e7f3ff;
+  cursor: pointer;
+  transition: background .18s;
+}
+.popup-theme-toggle.is-dark { background: #0d315d; }
+.popup-theme-toggle.is-light { background: #68bce5; color: #102c44; }
+.popup-theme-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px #10242d80;
+  transition: transform .18s;
+}
+.popup-theme-toggle.is-dark .popup-theme-thumb { transform: translateX(22px); }
+.popup-theme-toggle:disabled { opacity: .6; cursor: wait; }
+.popup-theme-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.popup-theme-error { margin: 4px 12px; color: #b0322a; font-size: 11px; }
 .popup-tabs {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -382,6 +417,17 @@ h1 span {
 }
 .inline-check:hover {
   background: #007b5c;
+}
+.inline-check.is-cancel,
+:root[data-theme="dark"] .inline-check.is-cancel {
+  border-color: #d32f2f;
+  background: #d32f2f;
+  color: #fff;
+}
+.inline-check.is-cancel:hover:not(:disabled),
+:root[data-theme="dark"] .inline-check.is-cancel:hover:not(:disabled) {
+  border-color: #b71c1c;
+  background: #b71c1c;
 }
 .section-title {
   display: flex;
@@ -1123,17 +1169,23 @@ h1 span {
   background: #f8fcfa;
 }
 .password-tab-content {
-  padding: 14px 18px 24px;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 10px 12px 12px;
 }
 .password-generator-standalone {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
   padding: 16px;
 }
 .password-generator-standalone .password-heading strong {
   font-size: 16px;
-}
-.password-generator-standalone .password-heading > .tool-icon {
-  width: 34px;
-  height: 34px;
 }
 .password-generator-standalone .password-heading-actions {
   gap: 7px;
@@ -1157,12 +1209,29 @@ h1 span {
   font-size: 15px;
 }
 .password-generator-standalone .password-recent {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  align-content: start;
+  grid-auto-rows: max-content;
   grid-template-columns: 1fr;
   margin-top: 13px;
   padding-top: 12px;
 }
 .password-generator-standalone .password-recent > div {
   padding: 8px;
+}
+.popup.has-password-tab {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 0;
+  max-height: 100vh;
+  overflow: hidden;
+}
+.popup.has-password-tab .popup-header,
+.popup.has-password-tab .popup-tabs {
+  flex: none;
 }
 .password-heading {
   display: flex;
@@ -1375,8 +1444,10 @@ h1 span {
 }
 .password-recent {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid #d9e9e3;
@@ -1391,14 +1462,37 @@ h1 span {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 3px;
-  padding: 4px 5px;
+  gap: 8px;
+  padding: 6px 8px;
   border-radius: 5px;
   background: #eef6f3;
+}
+.password-history-entry {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+}
+.password-history-entry small,
+.password-history-empty {
+  color: #71858d;
+  font-size: 9px;
+}
+:root[data-theme="dark"] .password-history-entry small,
+:root[data-theme="dark"] .password-history-empty {
+  color: #9eb2bf;
 }
 .password-recent button {
   width: 25px;
   height: 25px;
+  padding: 0;
+  line-height: 0;
+}
+.password-recent button svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  margin: 0;
 }
 .lookup-hint {
   margin: 11px 0 0;
@@ -1506,8 +1600,8 @@ h1 span {
 }
 .check-host-mode-tabs {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 .check-host-mode-tabs button {
   position: relative;
@@ -1516,8 +1610,8 @@ h1 span {
   justify-content: center;
   gap: 6px;
   min-width: 0;
-  min-height: 40px;
-  padding: 6px;
+  min-height: 44px;
+  padding: 7px 10px;
   border: 1px solid #d7e4e6;
   border-radius: 9px;
   background: #f8fbfa;
@@ -1571,6 +1665,147 @@ h1 span {
   border: 1px solid #dfe9e9;
   border-radius: 10px;
   background: #fbfdfc;
+}
+.ip-subnet-calculator {
+  padding: 14px;
+  border: 1px solid #dfe9e9;
+  border-radius: 10px;
+  background: #fbfdfc;
+}
+.ip-subnet-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 10px;
+}
+.ip-subnet-input-row > div:not(.ip-subnet-prefix-shortcuts) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ip-subnet-input-row label {
+  color: #72848d;
+  font-size: 10px;
+  font-weight: 800;
+}
+.ip-subnet-input-row input {
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #d7e4e6;
+  border-radius: 7px;
+  background: #fff;
+  color: #203741;
+  font: 12px "Segoe UI", sans-serif;
+}
+.ip-subnet-prefix-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 1px;
+}
+.ip-subnet-prefix-shortcuts button {
+  min-width: 39px;
+  height: 36px;
+  border: 1px solid #d7e4e6;
+  border-radius: 7px;
+  background: #fff;
+  color: #49636d;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ip-subnet-prefix-shortcuts button:hover {
+  border-color: #90caf9;
+  background: #f1f8fe;
+  color: #1565c0;
+}
+.ip-subnet-calculate-action .inline-check {
+  height: 40px;
+  white-space: nowrap;
+}
+.ip-subnet-hint { margin: 8px 0 0; color: #71858d; font-size: 10px; }
+.ip-subnet-error { margin: 8px 0 0; color: #b0322a; font-size: 11px; }
+.ip-subnet-result {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #dce8ed;
+  border-radius: 8px;
+  background: #fff;
+}
+.ip-subnet-result-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ip-subnet-result-heading > strong { color: #1565c0; font-size: 14px; }
+.ip-subnet-result-heading button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border: 1px solid #90caf9;
+  border-radius: 6px;
+  background: #f4faff;
+  color: #1565c0;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ip-subnet-result-cards { display: grid; gap: 7px; margin-top: 9px; }
+.ip-subnet-result-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #e4ecef;
+  border-radius: 7px;
+  background: #fff;
+}
+.ip-subnet-result-line {
+  display: grid;
+  min-width: 0;
+}
+.ip-subnet-result-line-primary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ip-subnet-result-line-secondary { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }
+.ip-subnet-host-range { grid-column: span 2; }
+.ip-subnet-result-line > div {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  gap: 4px;
+  padding: 8px 9px;
+  border-right: 1px solid #edf2f4;
+}
+.ip-subnet-result-line > div:last-child { border-right: 0; }
+.ip-subnet-result-line-secondary > div { border-top: 1px solid #edf2f4; }
+.ip-subnet-result-line span {
+  color: #71858d;
+  font-size: 9px;
+  font-weight: 750;
+}
+.ip-subnet-result-line strong {
+  min-width: 0;
+  color: #263f46;
+  font: 650 10px/1.35 Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.ip-subnet-result-line-primary > div:first-child strong { color: #1565c0; }
+.ip-subnet-meta { margin: 9px 0 0; color: #71858d; font-size: 10px; }
+:root[data-theme="dark"] .ip-subnet-calculator,
+:root[data-theme="dark"] .ip-subnet-result { border-color: #304957; background: #14232d; }
+:root[data-theme="dark"] .ip-subnet-input-row input,
+:root[data-theme="dark"] .ip-subnet-result-heading button { border-color: #38556b; background: #0b141a; color: #e7f0f6; }
+:root[data-theme="dark"] .ip-subnet-prefix-shortcuts button { border-color: #38556b; background: #172a37; color: #c5d8e3; }
+:root[data-theme="dark"] .ip-subnet-prefix-shortcuts button:hover { background: #173a55; color: #bbdefb; }
+:root[data-theme="dark"] .ip-subnet-result-card { border-color: #304957; background: #101a21; }
+:root[data-theme="dark"] .ip-subnet-result-line > div { border-color: #304957; }
+:root[data-theme="dark"] .ip-subnet-result-line span { color: #9eb2bf; }
+:root[data-theme="dark"] .ip-subnet-result-line strong { color: #d5e5ee; }
+:root[data-theme="dark"] .ip-subnet-result-line-primary > div:first-child strong { color: #90caf9; }
+:root[data-theme="dark"] .ip-subnet-meta { color: #9eb2bf; }
+@media(max-width:480px) {
+  .ip-subnet-input-row { grid-template-columns: 1fr 1fr; }
+  .ip-subnet-prefix-shortcuts { grid-column: 1; }
+  .ip-subnet-calculate-action { grid-column: 2; justify-self: end; }
+  .ip-subnet-result { padding: 9px; }
+  .ip-subnet-result-line-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ip-subnet-result-line-secondary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ip-subnet-host-range { grid-column: 1 / -1; }
 }
 .check-host-target-card > label,
 .check-host-settings label {
@@ -5609,6 +5844,39 @@ html.auth-is-reordering * {
 .popup-header .popup-settings:hover {
   background: #ffffff24;
 }
+.autofill-order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.autofill-order-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  border: 1px solid #cbdde7;
+  border-radius: 10px;
+  padding: 0 10px;
+}
+.autofill-order-list li.is-dragging { opacity: .45; }
+.autofill-order-list .options-toggle {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  padding: 12px 4px;
+}
+.autofill-order-list .autofill-move { display: flex; gap: 3px; }
+.autofill-move button {
+  border: 1px solid #cbdde7;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 3px 7px;
+}
+.autofill-move button:disabled { opacity: .35; cursor: default; }
 .eyebrow,
 h1 span,
 .popup-settings,
@@ -6374,4 +6642,15 @@ h1 span,
 }
 :root[data-theme="dark"] .tool-order-handle {
   color: #9eb2bf;
+}
+:root[data-theme="dark"] .autofill-order-list li {
+  border-color: #38556b;
+  background: #172a37;
+}
+:root[data-theme="dark"] .autofill-order-list .options-toggle {
+  border: 0;
+  background: transparent;
+}
+:root[data-theme="dark"] .autofill-move button {
+  border-color: #38556b;
 }

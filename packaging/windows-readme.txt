@@ -29,8 +29,8 @@ Không gỡ hoặc Load unpacked
 lại. Mở chrome://extensions/ hoặc edge://extensions/, bấm Reload/Tải lại
 trên thẻ IT Support Toolkit, rồi refresh các tab Portal đang mở.
 
-Giữ nguyên thư mục và Extension ID sẽ giữ Authenticator, lịch sử
-và tùy chọn. Dữ liệu tạm trong phiên có thể mất khi tải lại trình duyệt.
+Giữ nguyên thư mục và Extension ID sẽ giữ Authenticator, lịch sử mật khẩu
+và tùy chọn. Cấu hình VM tạm trong phiên có thể mất khi tải lại trình duyệt.
 
 Gói chỉ gồm extension Browser-only và trình cài extension; không có Agent,
 Native Messaging, service hoặc chương trình kiểm tra mạng native.
